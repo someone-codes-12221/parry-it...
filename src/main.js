@@ -9,7 +9,9 @@ import {
 } from "./renderer.js";
 import { initInput, updateInput, advanceInputBuffers } from "./input.js";
 import { Player } from "./player.js";
+import { Boss } from "./boss.js";
 import { combat } from "./combat.js";
+import { projectiles } from "./projectile.js";
 import { particles } from "./particles.js";
 
 const canvas = document.querySelector("#game-canvas");
@@ -22,6 +24,7 @@ export const engine = {
   hitstopTimer: 0,
   impactFlashFrames: 0,
   simDt: 0,
+  lightsOut: false,
   camera: {
     x: 0,
     y: 0,
@@ -37,6 +40,7 @@ export const engine = {
 };
 
 export const player = new Player();
+export const boss = new Boss();
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -46,7 +50,6 @@ function resizeCanvas() {
 
   canvas.width = Math.round(logicalWidth * dpr);
   canvas.height = Math.round(logicalHeight * dpr);
-
   resizeRenderer(logicalWidth, logicalHeight, dpr);
 }
 
@@ -65,9 +68,7 @@ document.addEventListener(
 window.addEventListener("resize", resizeCanvas, { passive: true });
 window.addEventListener(
   "orientationchange",
-  () => {
-    requestAnimationFrame(resizeCanvas);
-  },
+  () => requestAnimationFrame(resizeCanvas),
   { passive: true }
 );
 
@@ -94,43 +95,43 @@ function frame(now) {
   }
   engine.simDt = simDt;
 
-  // Input buffers tick in real time; world simulation can freeze during hitstop.
   const inputState = updateInput();
 
-  // Finisher input is offered first, before the player's ordinary parry action.
-  // Freeze the rest of this frame after the snap so normal movement cannot offset it.
-  const finisherTriggered = combat.tryFinisher(player, engine);
+  // A staggered boss accepts the buffered finisher before normal parry input.
+  const finisherTriggered = combat.tryFinisher(player, boss, engine, projectiles);
   if (finisherTriggered) simDt = 0;
   engine.simDt = simDt;
 
   player.update(simDt, inputState, PILLARS);
-  combat.update(simDt, player, engine);
+  boss.update(simDt, player, combat, projectiles, engine, PILLARS);
+  combat.update(simDt, player, boss, engine);
+  projectiles.update(simDt, player, boss, engine, combat, inputState);
   particles.update(simDt, rawDt);
   advanceInputBuffers(rawDt);
 
-  // Camera shake and callouts continue independently from frozen world motion.
+  // Camera juice runs on real time and remains visible during hitstop.
   engine.camera.trauma = Math.max(0, engine.camera.trauma - rawDt * 2.8);
   const shakeAmplitude = engine.camera.trauma * engine.camera.trauma * 12;
   const time = now * 0.001;
-
   engine.camera.shakeX =
     (Math.sin(time * 29) * 0.65 + Math.sin(time * 47) * 0.35) * shakeAmplitude;
   engine.camera.shakeY =
     (Math.cos(time * 31) * 0.65 + Math.sin(time * 43) * 0.35) * shakeAmplitude;
 
-  // All world entities and floor FX join their respective render passes.
+  // All entities share the same world-space depth queue.
   player.queueRender(queueEntity);
+  boss.queueRender();
+  projectiles.queueRender();
   combat.queueRender();
   particles.queueRender();
 
-  renderFrame(engine.impactFlashFrames);
+  renderFrame(engine.impactFlashFrames, engine.lightsOut);
   if (engine.impactFlashFrames > 0) {
     engine.impactFlashFrames = Math.max(0, Math.floor(engine.impactFlashFrames) - 1);
   }
 
-  // Debug remains top-left; health pips render below it in the HUD.
   drawDebugReadout(fps, player.state);
-  drawHud(inputState, player, combat.totem, now);
+  drawHud(inputState, player, boss, now);
   requestAnimationFrame(frame);
 }
 
