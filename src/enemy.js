@@ -87,6 +87,11 @@ export class EnemyManager {
     for (let attempt = 0; attempt < 90; attempt += 1) {
       const x = 34 + Math.random() * (WORLD_W - 68);
       const y = 38 + Math.random() * (WORLD_H - 76);
+
+      // Keep spawn telegraphs out of the fixed HUD corners.
+      const overlapsTopLeftHud = x < 150 && y < 112;
+      const overlapsTopRightHud = x > WORLD_W - 112 && y < 72;
+      if (overlapsTopLeftHud || overlapsTopRightHud) continue;
       if (distanceSquared(x, y, player.x, player.y) < minDistanceSq) continue;
 
       let spaced = true;
