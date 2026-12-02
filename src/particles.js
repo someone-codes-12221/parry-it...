@@ -245,6 +245,20 @@ export class ParticleManager {
     });
   }
 
+  spawnDashThrust(x, y, angle = 0) {
+    this._push({
+      type: "SPEAR_STREAK",
+      x,
+      y,
+      vx: Math.cos(angle),
+      vy: Math.sin(angle),
+      life: 0.14,
+      maxLife: 0.14,
+      length: 126,
+      width: 6
+    });
+  }
+
   update(simDt, rawDt = simDt, lightsOut = false) {
     const worldDt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
     const realDt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
@@ -445,6 +459,29 @@ export class ParticleManager {
 
           if (particle.type === "SLASH_RIBBON") {
             drawSlashRibbon(ctx, { x: 0, y: 0 }, scale, particle);
+          } else if (particle.type === "SPEAR_STREAK") {
+            const angle = Math.atan2(particle.vy * ISO_SCALE_Y, particle.vx);
+            ctx.rotate(angle);
+            const length = particle.length * scale;
+            const width = particle.width * scale;
+            ctx.beginPath();
+            ctx.moveTo(-length * 0.58, -width * 0.18);
+            ctx.lineTo(length * 0.36, -width * 0.34);
+            ctx.lineTo(length * 0.62, 0);
+            ctx.lineTo(length * 0.36, width * 0.34);
+            ctx.lineTo(-length * 0.58, width * 0.18);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(239,248,255,0.92)";
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = Math.max(0.8, scale);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-length * 0.42, 0);
+            ctx.lineTo(length * 0.55, 0);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = Math.max(1, 1.7 * scale);
+            ctx.stroke();
           } else {
             const angle = Math.atan2(
               particle.vy * ISO_SCALE_Y,
