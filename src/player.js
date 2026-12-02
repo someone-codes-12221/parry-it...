@@ -17,6 +17,8 @@ export class Player {
   reset() {
     this.x = WORLD_W / 2;
     this.y = WORLD_H * 0.65;
+    this.prevX = this.x;
+    this.prevY = this.y;
     this.radius = 14;
 
     this.vx = 0;
@@ -171,6 +173,8 @@ export class Player {
   update(simDt) {
     if (!Number.isFinite(simDt) || simDt <= 0) return;
 
+    this.prevX = this.x;
+    this.prevY = this.y;
     this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - simDt);
 
     if (this.isDashing) this.updateDash(simDt);
@@ -311,14 +315,14 @@ export class Player {
     this.vx *= drag;
     this.vy *= drag;
 
-    let distanceLeft = Math.hypot(this.vx, this.vy) * simDt;
+    let timeLeft = simDt;
     const maxSubstep = this.radius * MAX_SUBSTEP_RATIO;
     const minX = this.radius;
     const maxX = WORLD_W - this.radius;
     const minY = this.radius;
     const maxY = WORLD_H - this.radius;
 
-    while (distanceLeft > EPSILON) {
+    while (timeLeft > EPSILON) {
       const speed = Math.hypot(this.vx, this.vy);
       if (speed < 12) {
         this.vx = 0;
@@ -326,12 +330,10 @@ export class Player {
         break;
       }
 
-      const step = Math.min(distanceLeft, maxSubstep);
-      const dirX = this.vx / speed;
-      const dirY = this.vy / speed;
-      this.x += dirX * step;
-      this.y += dirY * step;
-      distanceLeft -= step;
+      const stepDt = Math.min(timeLeft, maxSubstep / speed);
+      this.x += this.vx * stepDt;
+      this.y += this.vy * stepDt;
+      timeLeft -= stepDt;
 
       let normalX = 0;
       let normalY = 0;
