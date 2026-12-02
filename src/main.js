@@ -1,7 +1,6 @@
 import {
   initRenderer,
   resizeRenderer,
-  queueEntity,
   renderFrame,
   drawImpactFlash,
   drawDebugReadout
@@ -32,8 +31,9 @@ export const engine = {
 };
 
 function resizeCanvas() {
-  const logicalWidth = Math.max(1, window.innerWidth);
-  const logicalHeight = Math.max(1, window.innerHeight);
+  const bounds = canvas.getBoundingClientRect();
+  const logicalWidth = Math.max(1, bounds.width || window.innerWidth);
+  const logicalHeight = Math.max(1, bounds.height || window.innerHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   // Keep CSS dimensions in logical pixels and the backing buffer in physical pixels.
