@@ -187,8 +187,12 @@ export class ProjectileManager {
       if (orb.owner === "BOSS") {
         const playerDistance = Math.hypot(player.x - orb.x, player.y - orb.y);
         if (playerDistance <= player.radius + orb.radius) {
+          // Test parry first so a Dash-Parry reflects instead of consuming i-frames.
           if (player.isParrying) {
             this._deflectFromPlayer(orb, player, boss, engine, inputState);
+          } else if (player.isInvulnerable) {
+            // A dash cleanly passes through and disposes of the colliding orb.
+            orb.active = false;
           } else {
             dealProjectileHit(player, orb, engine);
             orb.active = false;
