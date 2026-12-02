@@ -103,8 +103,10 @@ function frame(now) {
   engine.simDt = simDt;
 
   player.update(simDt, inputState, PILLARS);
-  boss.update(simDt, player, combat, projectiles, engine, PILLARS);
+  // Resolve the existing attack windows before the boss schedules its next state,
+  // keeping boss state timers and telegraph timers aligned to the same frame.
   combat.update(simDt, player, boss, engine);
+  boss.update(simDt, player, combat, projectiles, engine, PILLARS);
   projectiles.update(simDt, player, boss, engine, combat, inputState);
   particles.update(simDt, rawDt);
   advanceInputBuffers(rawDt);
