@@ -283,7 +283,7 @@ export class CombatManager {
     particles.spawnKatanaImpact(
       boss.x,
       boss.y,
-      targetAngle,
+      swing.angle,
       swing.color,
       swing.kind === "RIPOSTE" || swing.step === 2
     );
