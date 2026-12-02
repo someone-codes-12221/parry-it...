@@ -91,6 +91,8 @@ export class Player {
     this.clothNodes = [];
     this.clothLastX = this.x;
     this.clothLastY = this.y;
+    this.motionX = 0;
+    this.motionY = 0;
     this._resetCloth();
   }
 
@@ -124,6 +126,8 @@ export class Player {
     const velocityY = dt > 0 ? (this.y - this.clothLastY) / dt : 0;
     this.clothLastX = this.x;
     this.clothLastY = this.y;
+    this.motionX = velocityX;
+    this.motionY = velocityY;
 
     const speed = Math.hypot(velocityX, velocityY);
     let trailX = speed > 8 ? -velocityX / speed : -Math.cos(this.facingAngle);
@@ -468,6 +472,8 @@ export class Player {
     this.afterimages.length = 0;
     this.afterimageTimer = 0;
     this.afterimageCount = 0;
+    this.motionX = 0;
+    this.motionY = 0;
     this._resetCloth();
   }
 
@@ -521,7 +527,9 @@ export class Player {
     const breathing = Math.sin(performance.now() * 0.0035) * 1.5 * scale;
     const lean = this.state === "DODGE"
       ? Math.atan2(this.dodgeDirection.x, -this.dodgeDirection.y) * 0.055
-      : 0;
+      : this.state === "MOVE"
+        ? clamp(this.motionX / MOVE_SPEED, -1, 1) * 0.035
+        : 0;
 
     ctx.save();
     ctx.translate(screenPos.x, screenPos.y);
