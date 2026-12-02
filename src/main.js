@@ -1,5 +1,5 @@
 import { Input } from "./input.js";
-import { Player, WORLD_W, WORLD_H } from "./player.js";
+import { Player } from "./player.js";
 import { Renderer } from "./renderer.js";
 
 export const engine = {
@@ -98,6 +98,3 @@ function frame(now) {
 resizeCanvas();
 requestAnimationFrame(frame);
 
-// Keep these imports used as explicit layout invariants during development.
-void WORLD_W;
-void WORLD_H;
