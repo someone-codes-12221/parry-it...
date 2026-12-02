@@ -28,7 +28,7 @@ export class ProjectileManager {
 
   spawnBossOrb(boss, player) {
     const direction = normalize(player.x - boss.x, player.y - boss.y);
-    const speed = 340;
+    const speed = 285;
     const orb = {
       x: boss.x + direction.x * (boss.radius + 10),
       y: boss.y + direction.y * (boss.radius + 10),
@@ -158,7 +158,7 @@ export class ProjectileManager {
 
     audio.playVolley(orb.volleyCount + 2);
     boss.addPosture(65, combat);
-    boss.takeDamage(1, player, engine, combat, this);
+    boss.takeDamage(160, player, engine, combat, this);
 
     engine.hitstopTimer = 0.10;
     engine.impactFlashFrames = 4;
