@@ -1,5 +1,6 @@
 import { ARENA_RADIUS, queueEntity, worldToScreen } from "./renderer.js";
 import { particles } from "./particles.js";
+import { audio } from "./audio.js";
 
 function normalize(x, y) {
   const length = Math.hypot(x, y) || 1;
@@ -10,6 +11,8 @@ function dealProjectileHit(player, orb, engine) {
   if (player.hurtInvulnTimer > 0 || player.isInvulnerable || player.isParrying) return;
 
   player.hp = Math.max(0, player.hp - 1);
+  if (engine.stats) engine.stats.damageTaken += 1;
+  audio.playPlayerHit();
   player.hurtInvulnTimer = 0.85;
 
   const away = normalize(player.x - orb.x, player.y - orb.y);
@@ -101,6 +104,17 @@ export class ProjectileManager {
     orb.volleyCount += 1;
     orb.speed *= 1.28;
 
+    if (engine.stats) {
+      engine.stats.perfectParries += 1;
+      engine.stats.maxVolley = Math.max(engine.stats.maxVolley, orb.volleyCount);
+    }
+    const now = engine.stats?.elapsedTime ?? 0;
+    engine.parryStreak = now - (engine.lastParryAt ?? -Infinity) <= 1.4
+      ? (engine.parryStreak ?? 0) + 1
+      : 1;
+    engine.lastParryAt = now;
+    audio.playVolley(orb.volleyCount);
+
     const towardBoss = normalize(boss.x - player.x, boss.y - player.y);
     const movement = inputState?.movement ?? { x: 0, y: 0, magnitude: 0 };
     const steerX = Number.isFinite(movement.x) ? movement.x : 0;
@@ -123,6 +137,7 @@ export class ProjectileManager {
   _bossReturn(orb, player, engine) {
     orb.owner = "BOSS";
     orb.speed *= 1.22;
+    audio.playVolley(orb.volleyCount + 1);
     const aim = normalize(player.x - orb.x, player.y - orb.y);
     orb.vx = aim.x * orb.speed;
     orb.vy = aim.y * orb.speed;
@@ -141,6 +156,7 @@ export class ProjectileManager {
   _shatterBoss(orb, boss, player, engine, combat) {
     orb.active = false;
 
+    audio.playVolley(orb.volleyCount + 2);
     boss.addPosture(65, combat);
     boss.takeDamage(1, player, engine, combat, this);
 
