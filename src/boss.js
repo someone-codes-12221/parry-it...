@@ -1,5 +1,6 @@
 import { ARENA_RADIUS, ISO_SCALE_Y, queueEntity } from "./renderer.js";
 import { particles } from "./particles.js";
+import { audio } from "./audio.js";
 
 const PATTERNS = ["SLAM", "FLURRY", "CLEAVE", "VOLLEY"];
 const STAGGER_DURATION = 3.0;
@@ -191,6 +192,27 @@ export class Boss {
     this.lungeDirection = { x: 0, y: 1 };
   }
 
+  reset() {
+    this.x = 0;
+    this.y = -90;
+    this.radius = 28;
+    this.hp = 4;
+    this.maxHp = 4;
+    this.posture = 0;
+    this.maxPosture = 100;
+    this.phase = 1;
+    this.facingAngle = Math.PI / 2;
+    this.state = "IDLE_STALK";
+    this.stateTimer = 0.78;
+    this.currentPattern = null;
+    this.comboStep = 0;
+    this.volleyWait = false;
+    this.orbitDirection = 1;
+    this.patternBag.length = 0;
+    this.recentPatterns.length = 0;
+    this.lungeDirection = { x: 0, y: 1 };
+  }
+
   setState(state, duration = 0) {
     this.state = state;
     this.stateTimer = Math.max(0, duration);
@@ -369,6 +391,7 @@ export class Boss {
     combat.clearAttacksFor(this);
     projectiles.setMaxVolleys(5);
     engine.lightsOut = true;
+    audio.playPhaseTwo();
     engine.hitstopTimer = 0.08;
     engine.impactFlashFrames = 3;
     engine.camera.addTrauma(0.7);
@@ -396,6 +419,7 @@ export class Boss {
 
     if (this.posture >= this.maxPosture) {
       this.setState("STAGGERED", STAGGER_DURATION);
+      audio.playPostureBreak();
       this.currentPattern = null;
       this.volleyWait = false;
       combat?.clearAttacksFor(this);
