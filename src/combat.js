@@ -1,5 +1,5 @@
 import { consumeParry } from "./input.js";
-import { queueEntity, queueFloorEffect, ISO_SCALE_Y } from "./renderer.js";
+import { ISO_SCALE_Y, queueFloorEffect } from "./renderer.js";
 import { particles } from "./particles.js";
 
 const PARRY_HITSTOP = 0.065;
@@ -8,6 +8,11 @@ const FINISHER_HITSTOP = 0.12;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function normalize(x, y) {
+  const length = Math.hypot(x, y) || 1;
+  return { x: x / length, y: y / length };
 }
 
 function angleDifference(a, b) {
@@ -24,61 +29,54 @@ function attackIsActive(attack) {
   );
 }
 
-function attackColor(attack) {
-  if (attack.type === "UNPARRYABLE") return "#ff2a4b";
-  return "#fff5cc";
-}
-
 function drawAttackTelegraph(ctx, screenPos, scale, attack) {
-  const isActive = attackIsActive(attack);
-  const ratio = clamp(attack.timer / Math.max(0.001, attack.telegraphDuration), 0, 1);
-  const color = isActive
-    ? (attack.type === "UNPARRYABLE" ? "#ff2a4b" : "#ffffff")
-    : attackColor(attack);
+  const active = attackIsActive(attack);
+  const progress = clamp(
+    attack.timer / Math.max(0.001, attack.telegraphDuration),
+    0,
+    1
+  );
+  const color = active
+    ? attack.type === "UNPARRYABLE" ? "#ff2a4b" : "#ffffff"
+    : attack.type === "UNPARRYABLE" ? "#ff2a4b" : "#fff5cc";
 
   ctx.save();
   ctx.translate(screenPos.x, screenPos.y);
   ctx.scale(scale, scale * ISO_SCALE_Y);
-
-  ctx.globalAlpha = isActive ? 0.82 : 0.42 + ratio * 0.28;
-  ctx.lineWidth = isActive ? 3 : 2;
+  ctx.globalAlpha = active ? 0.88 : 0.46 + progress * 0.3;
+  ctx.lineWidth = active ? 3 : 1.8;
   ctx.strokeStyle = color;
   ctx.fillStyle = attack.type === "UNPARRYABLE"
-    ? "rgba(255, 42, 75, 0.15)"
-    : "rgba(255, 215, 0, 0.13)";
+    ? "rgba(255, 42, 75, 0.14)"
+    : "rgba(255, 215, 0, 0.12)";
 
   if (attack.shape === "ARC") {
-    const halfArc = attack.arcWidth * 0.5;
-    const start = attack.angle - halfArc;
-    const end = attack.angle + halfArc;
+    const start = attack.angle - attack.arcWidth * 0.5;
+    const end = attack.angle + attack.arcWidth * 0.5;
 
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, attack.radius, start, end);
     ctx.closePath();
     ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.arc(0, 0, isActive ? attack.radius : attack.radius * ratio, start, end);
+    ctx.arc(0, 0, active ? attack.radius : attack.radius * progress, start, end);
     ctx.closePath();
     ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(0, 0, attack.radius, start, end);
-    ctx.stroke();
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, attack.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    const innerRadius = isActive ? attack.radius : attack.radius * ratio;
     ctx.beginPath();
-    ctx.arc(0, 0, innerRadius, 0, Math.PI * 2);
+    ctx.arc(0, 0, active ? attack.radius : attack.radius * progress, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  if (isActive) {
-    ctx.globalAlpha = 0.58;
+  if (active) {
+    ctx.globalAlpha = 0.22;
     ctx.fillStyle = color;
     ctx.beginPath();
     if (attack.shape === "ARC") {
@@ -100,308 +98,221 @@ function drawAttackTelegraph(ctx, screenPos, scale, attack) {
   ctx.restore();
 }
 
-function drawTotem(ctx, screenPos, scale, totem) {
-  const staggered = totem.staggerTimer > 0;
-  const pulse = 0.5 + Math.sin(performance.now() * 0.012) * 0.5;
-
-  ctx.save();
-  ctx.translate(screenPos.x, screenPos.y);
-
-  // Carved base and upright training monolith.
-  ctx.beginPath();
-  ctx.ellipse(0, 1 * scale, 31 * scale, 12 * ISO_SCALE_Y * scale, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(-20 * scale, -12 * scale);
-  ctx.lineTo(-15 * scale, -65 * scale);
-  ctx.lineTo(-10 * scale, -77 * scale);
-  ctx.lineTo(10 * scale, -77 * scale);
-  ctx.lineTo(15 * scale, -65 * scale);
-  ctx.lineTo(20 * scale, -12 * scale);
-  ctx.lineTo(12 * scale, 0);
-  ctx.lineTo(-12 * scale, 0);
-  ctx.closePath();
-  ctx.fillStyle = staggered ? "#393126" : "#211f29";
-  ctx.fill();
-  ctx.strokeStyle = staggered ? "#ffd700" : "#777586";
-  ctx.lineWidth = Math.max(1, 1.5 * scale);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(-15 * scale, -65 * scale);
-  ctx.lineTo(-10 * scale, -77 * scale);
-  ctx.lineTo(10 * scale, -77 * scale);
-  ctx.lineTo(15 * scale, -65 * scale);
-  ctx.closePath();
-  ctx.fillStyle = staggered ? "#ffd700" : "#45414f";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(0, -47 * scale, 5.5 * scale, 0, Math.PI * 2);
-  ctx.fillStyle = staggered ? "#fff5cc" : "#ff526b";
-  ctx.shadowColor = staggered ? "#ffd700" : "#ff2a4b";
-  ctx.shadowBlur = (staggered ? 13 + pulse * 8 : 7) * scale;
-  ctx.fill();
-
-  ctx.restore();
-}
-
 export class CombatManager {
   constructor() {
-    this.totem = {
-      x: 0,
-      y: -40,
-      radius: 24,
-      posture: 0,
-      maxPosture: 100,
-      staggerTimer: 0,
-      attackCooldown: 0.42,
-      nextAttack: "CIRCLE"
-    };
-
     this.attacks = [];
   }
 
-  _createTotemAttack(player) {
-    const totem = this.totem;
+  spawnAttack(values) {
     const attack = {
-      x: totem.x,
-      y: totem.y,
-      shape: totem.nextAttack === "CIRCLE" ? "CIRCLE" : "ARC",
-      type: totem.nextAttack === "CIRCLE" ? "PARRYABLE" : "UNPARRYABLE",
-      radius: totem.nextAttack === "CIRCLE" ? 145 : 155,
-      angle: Math.atan2(player.y - totem.y, player.x - totem.x),
-      arcWidth: 1.4,
-      telegraphDuration: totem.nextAttack === "CIRCLE" ? 0.75 : 0.80,
+      shape: "CIRCLE",
+      type: "PARRYABLE",
+      x: 0,
+      y: 0,
+      radius: 100,
+      angle: 0,
+      arcWidth: Math.PI,
+      telegraphDuration: 0.5,
       activeDuration: 0.12,
       timer: 0,
       hitResolved: false,
-      source: totem
+      visualOnly: false,
+      source: null,
+      ...values
     };
 
     this.attacks.push(attack);
-    totem.nextAttack = totem.nextAttack === "CIRCLE" ? "ARC" : "CIRCLE";
-    totem.attackCooldown = 2.2;
+    return attack;
   }
 
-  _breakPosture(source) {
-    if (source !== this.totem || source.staggerTimer > 0) return;
+  clearAttacksFor(source) {
+    this.attacks = this.attacks.filter((attack) => attack.source !== source);
+  }
 
-    source.posture = source.maxPosture;
-    source.staggerTimer = 3.0;
-    source.attackCooldown = 3.0;
+  clearAll() {
     this.attacks.length = 0;
-
-    particles.spawnCallout(source.x, source.y, "BREAK!", "#ffd700");
-    particles.spawnFloorRing(source.x, source.y, {
-      radius: 18,
-      maxRadius: 112,
-      life: 0.62,
-      color: "#ffd700",
-      lineWidth: 4,
-      fill: true
-    });
   }
 
-  _dealPosture(source, amount) {
-    if (!source || !Number.isFinite(source.posture)) return;
-    source.posture = clamp(source.posture + amount, 0, source.maxPosture ?? 100);
-
-    if (source.posture >= (source.maxPosture ?? 100)) {
-      this._breakPosture(source);
-    }
-  }
-
-  _isOverlapping(attack, player) {
+  _overlaps(attack, player) {
     const dx = player.x - attack.x;
     const dy = player.y - attack.y;
     const distance = Math.hypot(dx, dy);
-
     if (distance > attack.radius + player.radius) return false;
 
     if (attack.shape === "ARC") {
       const angle = Math.atan2(dy, dx);
       return angleDifference(angle, attack.angle) <= attack.arcWidth * 0.5;
     }
-
     return true;
   }
 
-  _resolveAttack(attack, player, engine) {
-    if (attack.hitResolved || !this._isOverlapping(attack, player)) return;
+  _spawnParryImpact(attack, player, engine) {
+    const direction = Math.atan2(attack.source.y - player.y, attack.source.x - player.x);
+    player.onParrySuccess();
 
-    const source = attack.source;
+    engine.hitstopTimer = PARRY_HITSTOP;
+    engine.impactFlashFrames = 3;
+    engine.camera.addTrauma(0.45);
 
-    if (attack.type === "PARRYABLE" && player.isParrying) {
-      attack.hitResolved = true;
-      player.onParrySuccess();
+    particles.spawnSparks(
+      player.x,
+      player.y,
+      14,
+      ["#ffffff", "#ffd700", "#fff5cc"],
+      direction
+    );
+    particles.spawnFloorRing(player.x, player.y, {
+      radius: 9,
+      maxRadius: 72,
+      life: 0.38,
+      color: "#ffd700",
+      lineWidth: 3
+    });
+    particles.spawnCallout(player.x, player.y, "PARRY", "#fff5cc");
+    attack.source?.addPosture?.(25, this);
+  }
 
-      engine.hitstopTimer = PARRY_HITSTOP;
-      engine.impactFlashFrames = 3;
-      engine.camera.addTrauma(0.45);
+  _spawnCounterImpact(attack, player, engine) {
+    const toSource = normalize(attack.source.x - player.x, attack.source.y - player.y);
+    engine.hitstopTimer = COUNTER_HITSTOP;
+    engine.impactFlashFrames = 4;
+    engine.camera.addTrauma(0.70);
 
-      const angle = Math.atan2(source.y - player.y, source.x - player.x);
-      particles.spawnSparks(player.x, player.y, 14, ["#ffffff", "#ffd700", "#fff5cc"], angle);
-      particles.spawnFloorRing(player.x, player.y, {
-        radius: 9,
-        maxRadius: 72,
-        life: 0.38,
-        color: "#ffd700",
-        lineWidth: 3
-      });
-      particles.spawnCallout(player.x, player.y, "PARRY", "#fff5cc");
-      this._dealPosture(source, 25);
-      return;
-    }
+    particles.spawnSparks(
+      player.x,
+      player.y,
+      22,
+      ["#ff2a4b", "#ffffff", "#ffd5dc"],
+      Math.atan2(toSource.y, toSource.x)
+    );
+    particles.spawnFloorRing(player.x, player.y, {
+      radius: 10,
+      maxRadius: 94,
+      life: 0.48,
+      color: "#ff2a4b",
+      lineWidth: 3.5
+    });
+    particles.spawnCallout(player.x, player.y, "STEP-IN!", "#ffffff");
+    attack.source?.addPosture?.(40, this);
+  }
 
-    if (
-      attack.type === "UNPARRYABLE" &&
-      player.state === "DODGE" &&
-      player.isInvulnerable
-    ) {
-      const toSourceX = source.x - player.x;
-      const toSourceY = source.y - player.y;
-      const toSourceLength = Math.hypot(toSourceX, toSourceY) || 1;
-      const dot =
-        player.dodgeDirection.x * (toSourceX / toSourceLength) +
-        player.dodgeDirection.y * (toSourceY / toSourceLength);
-
-      if (dot > 0.35) {
-        attack.hitResolved = true;
-        engine.hitstopTimer = COUNTER_HITSTOP;
-        engine.impactFlashFrames = 4;
-        engine.camera.addTrauma(0.70);
-
-        const angle = Math.atan2(toSourceY, toSourceX);
-        particles.spawnSparks(
-          player.x,
-          player.y,
-          22,
-          ["#ff2a4b", "#ffffff", "#ffd5dc"],
-          angle
-        );
-        particles.spawnFloorRing(player.x, player.y, {
-          radius: 10,
-          maxRadius: 94,
-          life: 0.48,
-          color: "#ff2a4b",
-          lineWidth: 3.5
-        });
-        particles.spawnCallout(player.x, player.y, "STEP-IN!", "#ffffff");
-        this._dealPosture(source, 40);
-      }
-      // A dodge away or sideways is a clean evade. Leave hitResolved false
-      // until the active window ends, allowing the same attack to be tested
-      // again if the player changes direction during its active frames.
-      return;
-    }
-
-    // An active parry and dodge i-frames both suppress damage; only the
-    // explicitly matching counter above can deflect the un-parryable attack.
-    if (player.isParrying || player.isInvulnerable || player.hurtInvulnTimer > 0) {
-      return;
-    }
-
+  _playerHit(attack, player, engine) {
     attack.hitResolved = true;
     player.hp = Math.max(0, player.hp - 1);
     player.hurtInvulnTimer = 0.85;
 
-    let knockbackX = player.x - attack.x;
-    let knockbackY = player.y - attack.y;
-    let distance = Math.hypot(knockbackX, knockbackY);
-
-    if (distance < 0.001) {
-      knockbackX = 0;
-      knockbackY = 1;
-      distance = 1;
+    let awayX = player.x - attack.x;
+    let awayY = player.y - attack.y;
+    const away = normalize(awayX, awayY);
+    if (!Number.isFinite(away.x) || !Number.isFinite(away.y)) {
+      awayX = 0;
+      awayY = 1;
     }
 
-    player.applyStagger(
-      (knockbackX / distance) * 220,
-      (knockbackY / distance) * 220
-    );
+    player.applyStagger(away.x * 220, away.y * 220);
     engine.camera.addTrauma(0.55);
   }
 
-  tryFinisher(player, engine) {
-    const totem = this.totem;
-    if (totem.staggerTimer <= 0) return false;
+  _resolveAttack(attack, player, engine) {
+    if (attack.hitResolved || attack.visualOnly || !this._overlaps(attack, player)) {
+      return;
+    }
 
-    const distance = Math.hypot(player.x - totem.x, player.y - totem.y);
+    // Only gold/white attacks can be parried.
+    if (attack.type === "PARRYABLE" && player.isParrying) {
+      attack.hitResolved = true;
+      this._spawnParryImpact(attack, player, engine);
+      return;
+    }
+
+    // Crimson attacks demand a dodge. Dodging into them is a Step-In Counter.
+    if (attack.type === "UNPARRYABLE" && player.state === "DODGE" && player.isInvulnerable) {
+      const towardSource = normalize(attack.source.x - player.x, attack.source.y - player.y);
+      const dot =
+        player.dodgeDirection.x * towardSource.x +
+        player.dodgeDirection.y * towardSource.y;
+
+      attack.hitResolved = true;
+      if (dot > 0.35) {
+        this._spawnCounterImpact(attack, player, engine);
+      }
+      return;
+    }
+
+    // Any valid i-frame cleanly evades an attack that was not countered.
+    if (player.isInvulnerable || player.hurtInvulnTimer > 0) {
+      attack.hitResolved = true;
+      return;
+    }
+
+    this._playerHit(attack, player, engine);
+  }
+
+  tryFinisher(player, boss, engine, projectiles) {
+    if (boss.state !== "STAGGERED") return false;
+
+    const distance = Math.hypot(player.x - boss.x, player.y - boss.y);
     if (distance > 95 || !consumeParry()) return false;
 
-    let directionX = totem.x - player.x;
-    let directionY = totem.y - player.y;
-    const length = Math.hypot(directionX, directionY) || 1;
-    directionX /= length;
-    directionY /= length;
+    const direction = normalize(boss.x - player.x, boss.y - player.y);
+    const slashAngle = Math.atan2(
+      direction.y * ISO_SCALE_Y,
+      direction.x
+    ) - Math.PI * 0.5;
 
-    player.dashSnapThrough(totem);
+    player.dashSnapThrough(boss);
+    boss.takeFinisherHit(player, engine, this, projectiles);
+
     engine.hitstopTimer = FINISHER_HITSTOP;
     engine.impactFlashFrames = 5;
     engine.camera.addTrauma(0.85);
 
     particles.spawnSlash(
-      (player.x + totem.x) * 0.5,
-      (player.y + totem.y) * 0.5,
-      Math.atan2(directionY, directionX) - Math.PI * 0.5
+      (player.x + boss.x) * 0.5,
+      (player.y + boss.y) * 0.5,
+      slashAngle
     );
-    particles.spawnCallout(totem.x, totem.y, "EXECUTE", "#ffffff");
-    particles.spawnFloorRing(totem.x, totem.y, {
+    particles.spawnCallout(boss.x, boss.y, "EXECUTE", "#ffffff");
+    particles.spawnFloorRing(boss.x, boss.y, {
       radius: 20,
       maxRadius: 150,
       life: 0.48,
       color: "#ffffff",
       lineWidth: 4
     });
-
-    totem.posture = 0;
-    totem.staggerTimer = 0;
-    totem.attackCooldown = 0.85;
-    this.attacks.length = 0;
     return true;
   }
 
-  update(simDt, player, engine) {
+  update(simDt, player, boss, engine) {
     const dt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
-    const totem = this.totem;
+    if (dt <= 0) return;
 
-    if (dt > 0) {
-      if (totem.staggerTimer > 0) {
-        totem.staggerTimer = Math.max(0, totem.staggerTimer - dt);
-
-        if (totem.staggerTimer === 0) {
-          totem.posture = 0;
-          totem.attackCooldown = 0.85;
-        }
-      } else {
-        totem.attackCooldown -= dt;
-        if (totem.attackCooldown <= 0) {
-          this._createTotemAttack(player);
-        }
-      }
-
-      for (const attack of this.attacks) {
+    for (const attack of this.attacks) {
+      if (attack.hitResolved && !attack.visualOnly) {
         attack.timer += dt;
+        continue;
       }
 
-      for (const attack of this.attacks) {
-        if (attackIsActive(attack)) {
-          this._resolveAttack(attack, player, engine);
-        }
-
-        const attackEnd = attack.telegraphDuration + attack.activeDuration;
-        if (attack.timer >= attackEnd && !attack.hitResolved) {
-          attack.hitResolved = true;
-        }
+      attack.timer += dt;
+      if (attackIsActive(attack)) {
+        this._resolveAttack(attack, player, engine);
       }
 
-      this.attacks = this.attacks.filter(
-        (attack) => attack.timer < attack.telegraphDuration + attack.activeDuration
-      );
+      const end = attack.telegraphDuration + attack.activeDuration;
+      if (attack.timer >= end && !attack.hitResolved) {
+        attack.hitResolved = true;
+      }
     }
+
+    let writeIndex = 0;
+    for (let readIndex = 0; readIndex < this.attacks.length; readIndex += 1) {
+      const attack = this.attacks[readIndex];
+      const end = attack.telegraphDuration + attack.activeDuration;
+      if (attack.timer >= end) continue;
+      this.attacks[writeIndex] = attack;
+      writeIndex += 1;
+    }
+    this.attacks.length = writeIndex;
   }
 
   queueRender() {
@@ -413,16 +324,6 @@ export class CombatManager {
           drawAttackTelegraph(ctx, screenPos, scale, attack)
       });
     }
-
-    const totem = this.totem;
-    queueEntity({
-      x: totem.x,
-      y: totem.y,
-      width: 52,
-      shadowRadiusX: 32,
-      shadowRadiusY: 13,
-      draw: (ctx, screenPos, scale) => drawTotem(ctx, screenPos, scale, totem)
-    });
   }
 }
 
