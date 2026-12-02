@@ -143,6 +143,18 @@ function drawBoss(ctx, screenPos, scale, boss) {
 
   ctx.restore();
 
+  if (activeWindup && boss.currentPattern === "VOLLEY") {
+    ctx.save();
+    ctx.translate(screenPos.x - 31 * scale, screenPos.y - 73 * scale);
+    ctx.beginPath();
+    ctx.arc(0, 0, 9 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = phaseTwo ? "#ff3154" : "#fff5cc";
+    ctx.shadowColor = phaseTwo ? "#ff1745" : "#ffffff";
+    ctx.shadowBlur = 22 * scale;
+    ctx.fill();
+    ctx.restore();
+  }
+
   if (staggered) {
     ctx.beginPath();
     ctx.ellipse(0, -58 * scale, 48 * scale, 74 * scale, 0, 0, Math.PI * 2);
