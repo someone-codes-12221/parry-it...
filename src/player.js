@@ -1,5 +1,6 @@
 import { consumeDodge, consumeParry } from "./input.js";
 import { ARENA_RADIUS, ISO_SCALE_Y } from "./renderer.js";
+import { audio } from "./audio.js";
 
 const MOVE_SPEED = 235;
 const DODGE_SPEED = 560;
@@ -131,6 +132,7 @@ export class Player {
 
     this.dodgeDirection = { x: directionX, y: directionY };
     this.facingAngle = Math.atan2(directionY, directionX);
+    audio.playDodge();
     this.afterimageTimer = 0;
     this.afterimageCount = 0;
     this.setState("DODGE", DODGE_DURATION);
@@ -342,6 +344,25 @@ export class Player {
     if (dodgeWasActive && this.state !== "DODGE") {
       this._dodgeInvulnerableForResolution = true;
     }
+  }
+
+  reset() {
+    this.x = 0;
+    this.y = 120;
+    this.facingAngle = -Math.PI / 2;
+    this.hp = 3;
+    this.hurtInvulnTimer = 0;
+    this.state = "IDLE";
+    this.stateTimer = 0;
+    this.parryState = "READY";
+    this.parryTimer = 0;
+    this.dodgeCooldown = 0;
+    this.dodgeDirection = { x: 0, y: -1 };
+    this._dodgeInvulnerableForResolution = false;
+    this.staggerVelocity = { x: 0, y: 0 };
+    this.afterimages.length = 0;
+    this.afterimageTimer = 0;
+    this.afterimageCount = 0;
   }
 
   dashSnapThrough(target) {
