@@ -4,8 +4,7 @@ import { ARENA_RADIUS, ISO_SCALE_Y } from "./renderer.js";
 const MOVE_SPEED = 235;
 const DODGE_SPEED = 560;
 const DODGE_DURATION = 0.20;
-const DODGE_IFRAME_DURATION = 0.16;
-const DODGE_COOLDOWN = 0.12;
+const DODGE_COOLDOWN = 0.04;
 const PARRY_DURATION = 0.18;
 const PARRY_RECOVERY_DURATION = 0.24;
 const STAGGER_DURATION = 0.40;
@@ -74,17 +73,28 @@ export class Player {
     this.maxHp = 3;
     this.hurtInvulnTimer = 0;
 
+    // Movement and parry are separate layers. Neither can overwrite the other.
     this.state = "IDLE";
     this.stateTimer = 0;
+    this.parryState = "READY";
+    this.parryTimer = 0;
+
     this.dodgeCooldown = 0;
     this.dodgeDirection = { x: 0, y: -1 };
-    this.isInvulnerable = false;
-    this.isParrying = false;
-
     this.staggerVelocity = { x: 0, y: 0 };
+
     this.afterimages = [];
     this.afterimageTimer = 0;
     this.afterimageCount = 0;
+  }
+
+  get isParrying() {
+    return this.parryState === "ACTIVE";
+  }
+
+  get isInvulnerable() {
+    // Dodge grants full-duration i-frames, including its final frame.
+    return this.state === "DODGE";
   }
 
   setState(nextState, duration = 0) {
@@ -103,22 +113,6 @@ export class Player {
 
     const smoothing = 1 - Math.exp(-14 * dt);
     this.facingAngle += difference * smoothing;
-  }
-
-  _tryBufferedActions(movement) {
-    if (this.state !== "IDLE" && this.state !== "MOVE") return false;
-
-    if (this.dodgeCooldown <= 0 && consumeDodge()) {
-      this._startDodge(movement);
-      return true;
-    }
-
-    if (consumeParry()) {
-      this._startParry();
-      return true;
-    }
-
-    return false;
   }
 
   _startDodge(movement) {
@@ -142,8 +136,50 @@ export class Player {
   }
 
   _startParry() {
-    this.isParrying = true;
-    this.setState("PARRY_ACTIVE", PARRY_DURATION);
+    this.parryState = "ACTIVE";
+    this.parryTimer = PARRY_DURATION;
+  }
+
+  _tryBufferedActions(movement) {
+    // Stagger is the only state that disables both input layers.
+    if (this.state === "STAGGERED") return false;
+
+    let startedAction = false;
+
+    // Independent checks let both buffers start on the same update.
+    if (
+      this.state !== "DODGE" &&
+      this.dodgeCooldown <= 0 &&
+      consumeDodge()
+    ) {
+      this._startDodge(movement);
+      startedAction = true;
+    }
+
+    if (this.parryState === "READY" && consumeParry()) {
+      this._startParry();
+      startedAction = true;
+    }
+
+    return startedAction;
+  }
+
+  _updateParryLayer(dt) {
+    if (this.parryState === "ACTIVE") {
+      this.parryTimer = Math.max(0, this.parryTimer - dt);
+      if (this.parryTimer <= 0) {
+        this.parryState = "RECOVERY";
+        this.parryTimer = PARRY_RECOVERY_DURATION;
+      }
+      return;
+    }
+
+    if (this.parryState === "RECOVERY") {
+      this.parryTimer = Math.max(0, this.parryTimer - dt);
+      if (this.parryTimer <= 0) {
+        this.parryState = "READY";
+      }
+    }
   }
 
   _spawnAfterimage() {
@@ -209,34 +245,30 @@ export class Player {
 
   update(simDt, input, pillars = []) {
     const dt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
-    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this._updateAfterimages(dt);
 
-    if (dt === 0) {
-      this.isParrying = this.state === "PARRY_ACTIVE";
-      this.isInvulnerable =
-        this.state === "DODGE" &&
-        this.stateTimer > DODGE_DURATION - DODGE_IFRAME_DURATION;
-      return;
-    }
+    if (dt === 0) return;
 
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
 
     const movement = input?.movement ?? { x: 0, y: 0, magnitude: 0 };
     const moving = movement.magnitude > 0.01;
 
-    // Buffered actions are consumed immediately when the state becomes legal.
-    const startingState = this.state;
-    this._tryBufferedActions(movement);
-
-    this.isInvulnerable = false;
-    this.isParrying = false;
+    // Advance parry independently before consuming new buffered inputs.
+    if (this.state !== "STAGGERED") {
+      this._updateParryLayer(dt);
+      this._tryBufferedActions(movement);
+    }
 
     switch (this.state) {
       case "DODGE": {
-        const dx = this.dodgeDirection.x * DODGE_SPEED * dt;
-        const dy = this.dodgeDirection.y * DODGE_SPEED * dt;
-        this._moveWithCollisions(dx, dy, pillars);
+        // Parry never slows an active dodge: the full 560-unit dash is preserved.
+        this._moveWithCollisions(
+          this.dodgeDirection.x * DODGE_SPEED * dt,
+          this.dodgeDirection.y * DODGE_SPEED * dt,
+          pillars
+        );
 
         if (this.afterimageCount < 5) {
           this.afterimageTimer -= dt;
@@ -247,47 +279,10 @@ export class Player {
         }
 
         this.stateTimer = Math.max(0, this.stateTimer - dt);
-        this.isInvulnerable =
-          this.stateTimer > DODGE_DURATION - DODGE_IFRAME_DURATION;
-
         if (this.stateTimer <= 0) {
           this.dodgeCooldown = DODGE_COOLDOWN;
-          this.isInvulnerable = false;
-          this.setState("IDLE");
+          this.setState(moving ? "MOVE" : "IDLE");
         }
-        break;
-      }
-
-      case "PARRY_ACTIVE": {
-        this._updateFacing(movement, dt);
-        if (moving) {
-          this._moveWithCollisions(
-            movement.x * MOVE_SPEED * 0.15 * dt,
-            movement.y * MOVE_SPEED * 0.15 * dt,
-            pillars
-          );
-        }
-
-        this.isParrying = true;
-        this.stateTimer = Math.max(0, this.stateTimer - dt);
-        if (this.stateTimer <= 0) {
-          this.setState("PARRY_RECOVERY", PARRY_RECOVERY_DURATION);
-        }
-        break;
-      }
-
-      case "PARRY_RECOVERY": {
-        this._updateFacing(movement, dt);
-        if (moving) {
-          this._moveWithCollisions(
-            movement.x * MOVE_SPEED * 0.30 * dt,
-            movement.y * MOVE_SPEED * 0.30 * dt,
-            pillars
-          );
-        }
-
-        this.stateTimer = Math.max(0, this.stateTimer - dt);
-        if (this.stateTimer <= 0) this.setState("IDLE");
         break;
       }
 
@@ -305,7 +300,7 @@ export class Player {
         this.stateTimer = Math.max(0, this.stateTimer - dt);
         if (this.stateTimer <= 0) {
           this.staggerVelocity = { x: 0, y: 0 };
-          this.setState("IDLE");
+          this.setState(moving ? "MOVE" : "IDLE");
         }
         break;
       }
@@ -314,10 +309,15 @@ export class Player {
       case "MOVE":
       default: {
         this._updateFacing(movement, dt);
+
+        let movementScale = 1;
+        if (this.parryState === "ACTIVE") movementScale = 0.15;
+        else if (this.parryState === "RECOVERY") movementScale = 0.30;
+
         if (moving) {
           this._moveWithCollisions(
-            movement.x * MOVE_SPEED * dt,
-            movement.y * MOVE_SPEED * dt,
+            movement.x * MOVE_SPEED * movementScale * dt,
+            movement.y * MOVE_SPEED * movementScale * dt,
             pillars
           );
           this.setState("MOVE");
@@ -327,17 +327,6 @@ export class Player {
         break;
       }
     }
-
-    // Recovery/stagger completion can spend a buffer on this first legal frame.
-    if (
-      startingState !== this.state &&
-      (this.state === "IDLE" || this.state === "MOVE")
-    ) {
-      this._tryBufferedActions(movement);
-    }
-
-    this.isParrying = this.state === "PARRY_ACTIVE";
-    if (this.state !== "DODGE") this.isInvulnerable = false;
   }
 
   dashSnapThrough(target) {
@@ -361,20 +350,15 @@ export class Player {
     }
 
     this.facingAngle = Math.atan2(directionY, directionX);
-    this.isInvulnerable = false;
-    this.isParrying = false;
     this.setState("IDLE");
   }
 
   onParrySuccess() {
-    if (this.state !== "PARRY_ACTIVE" && this.state !== "PARRY_RECOVERY") {
-      return false;
-    }
+    if (!this.isParrying) return false;
 
-    this.setState("IDLE");
-    this.isParrying = false;
-    this.isInvulnerable = false;
-    this.dodgeCooldown = 0;
+    // Cancel only the parry layer. An active dash continues uninterrupted.
+    this.parryState = "READY";
+    this.parryTimer = 0;
     return true;
   }
 
@@ -382,14 +366,14 @@ export class Player {
     if (!Number.isFinite(knockbackX) || !Number.isFinite(knockbackY)) return;
 
     this.staggerVelocity = { x: knockbackX, y: knockbackY };
-    this.isParrying = false;
-    this.isInvulnerable = false;
+    this.parryState = "READY";
+    this.parryTimer = 0;
     this.setState("STAGGERED", STAGGER_DURATION);
   }
 
   _drawBody(ctx, screenPos, scale, alpha = 1) {
     const angle = screenAngle(this.facingAngle);
-    const recovery = this.state === "PARRY_RECOVERY" || this.state === "STAGGERED";
+    const recovery = this.parryState === "RECOVERY" || this.state === "STAGGERED";
 
     ctx.save();
     ctx.translate(screenPos.x, screenPos.y);
@@ -402,7 +386,8 @@ export class Player {
       ctx.globalAlpha *= 0.48;
     }
 
-    if (this.state === "PARRY_ACTIVE") {
+    // The parry crescent is a separate visual layer, so it overlays dodge ghosts.
+    if (this.parryState === "ACTIVE") {
       ctx.beginPath();
       ctx.arc(0, 0, 35 * scale, angle - 0.78, angle + 0.78);
       ctx.strokeStyle = "#f2d58a";
