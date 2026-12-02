@@ -726,6 +726,13 @@ export class Boss {
         this.stateTimer = Math.max(0, this.stateTimer - simDt);
         if (this.stateTimer <= 0) {
           if (this.currentPattern === "FLURRY" && this.comboStep < 2) {
+            // Hits two and three begin immediately after their broken-beat pauses.
+            particles.spawnSlashRibbon(
+              this.x,
+              this.y,
+              this.facingAngle + Math.PI * 0.5,
+              "#fff7df"
+            );
             this.setState("ATTACK_ACTIVE", 0.12);
           } else {
             this._finishAction();
