@@ -324,8 +324,8 @@ export class Boss {
     this.clothNodes.length = 0;
     for (let index = 0; index < 5; index += 1) {
       this.clothNodes.push({
-        x: backX * index * 13,
-        y: backY * index * 13
+        x: -27 + backX * index * 13,
+        y: -62 + backY * index * 13
       });
     }
     this.clothLastX = this.x;
@@ -346,8 +346,9 @@ export class Boss {
     trailY /= length;
     const wind = Math.sin(performance.now() * 0.0015) * 0.24;
 
-    this.clothNodes[0].x = 0;
-    this.clothNodes[0].y = 0;
+    // Cloak root is anchored across the Executioner's upper shoulders.
+    this.clothNodes[0].x = -27;
+    this.clothNodes[0].y = -62;
     for (let index = 1; index < 5; index += 1) {
       const previous = this.clothNodes[index - 1];
       const node = this.clothNodes[index];
