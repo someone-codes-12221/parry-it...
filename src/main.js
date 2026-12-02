@@ -3,13 +3,14 @@ import {
   resizeRenderer,
   queueEntity,
   renderFrame,
-  drawImpactFlash,
   drawHud,
   drawDebugReadout,
   PILLARS
 } from "./renderer.js";
 import { initInput, updateInput, advanceInputBuffers } from "./input.js";
 import { Player } from "./player.js";
+import { combat } from "./combat.js";
+import { particles } from "./particles.js";
 
 const canvas = document.querySelector("#game-canvas");
 
@@ -43,7 +44,6 @@ function resizeCanvas() {
   const logicalHeight = Math.max(1, bounds.height || window.innerHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  // Keep CSS dimensions in logical pixels and the backing buffer in physical pixels.
   canvas.width = Math.round(logicalWidth * dpr);
   canvas.height = Math.round(logicalHeight * dpr);
 
@@ -88,20 +88,23 @@ function frame(now) {
   }
 
   let simDt = rawDt;
-
   if (engine.hitstopTimer > 0) {
     engine.hitstopTimer = Math.max(0, engine.hitstopTimer - rawDt);
     simDt = 0;
   }
-
   engine.simDt = simDt;
 
-  // Input buffers use real time so brief taps survive state locks and hitstop.
+  // Input buffers tick in real time; world simulation can freeze during hitstop.
   const inputState = updateInput();
+
+  // Finisher input is offered first, before the player's ordinary parry action.
+  combat.tryFinisher(player, engine);
   player.update(simDt, inputState, PILLARS);
+  combat.update(simDt, player, engine);
+  particles.update(simDt, rawDt);
   advanceInputBuffers(rawDt);
 
-  // Camera juice uses real frame time, so it continues during hitstop.
+  // Camera shake and callouts continue independently from frozen world motion.
   engine.camera.trauma = Math.max(0, engine.camera.trauma - rawDt * 2.8);
   const shakeAmplitude = engine.camera.trauma * engine.camera.trauma * 12;
   const time = now * 0.001;
@@ -111,18 +114,19 @@ function frame(now) {
   engine.camera.shakeY =
     (Math.cos(time * 31) * 0.65 + Math.sin(time * 43) * 0.35) * shakeAmplitude;
 
-  // Player and afterimages enter the same Y-sorted queue as the test pillars.
+  // All world entities and floor FX join their respective render passes.
   player.queueRender(queueEntity);
-  renderFrame();
+  combat.queueRender();
+  particles.queueRender();
 
+  renderFrame(engine.impactFlashFrames);
   if (engine.impactFlashFrames > 0) {
-    drawImpactFlash();
     engine.impactFlashFrames = Math.max(0, Math.floor(engine.impactFlashFrames) - 1);
   }
 
-  // Pass 4 is screen-space and intentionally renders after world effects.
-  drawHud(inputState);
+  // Debug remains top-left; health pips render below it in the HUD.
   drawDebugReadout(fps, player.state);
+  drawHud(inputState, player, combat.totem, now);
   requestAnimationFrame(frame);
 }
 
