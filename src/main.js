@@ -69,9 +69,8 @@ export function onWaveClear(wave) {
   particles.callout(225, 365, "WAVE " + wave + " CLEAR", "white");
 }
 
-function onPlayerDamaged() {
-  engine.camera.addTrauma(0.65);
-  engine.damageFlashFrames = 3;
+function onPlayerDamaged(playerDamaged) {
+  particles.pulseRing(playerDamaged.x, playerDamaged.y, "crimson", 48);
 }
 
 const enemyManager = new EnemyManager(engine, particles, {
