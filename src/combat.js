@@ -203,11 +203,10 @@ export class CombatManager {
 
     let awayX = player.x - attack.x;
     let awayY = player.y - attack.y;
-    const away = normalize(awayX, awayY);
-    if (!Number.isFinite(away.x) || !Number.isFinite(away.y)) {
-      awayX = 0;
-      awayY = 1;
-    }
+    const distance = Math.hypot(awayX, awayY);
+    const away = distance > 0.001
+      ? { x: awayX / distance, y: awayY / distance }
+      : { x: 0, y: 1 };
 
     player.applyStagger(away.x * 220, away.y * 220);
     engine.camera.addTrauma(0.55);
