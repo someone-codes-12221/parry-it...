@@ -289,9 +289,6 @@ export class CombatManager {
     );
     audio.playHitConfirm();
 
-    if (swing.kind === "RIPOSTE") {
-      particles.spawnCallout(boss.x, boss.y, "RIPOSTE!", "#fff0b8");
-    }
     if (swing.hitstopFrames > 0) {
       engine.hitstopTimer = Math.max(engine.hitstopTimer ?? 0, swing.hitstopFrames / 60);
       engine.impactFlashFrames = Math.max(engine.impactFlashFrames ?? 0, swing.hitstopFrames);
