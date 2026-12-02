@@ -9,6 +9,41 @@
 </head>
 <body>
   <canvas id="game-canvas" aria-label="Parry It game arena"></canvas>
+
+  <button id="sfx-toggle" class="sfx-toggle" type="button" aria-pressed="false">
+    SFX: ON
+  </button>
+
+  <div id="ui-overlay" class="ui-overlay" aria-live="polite">
+    <section class="overlay-panel" data-screen="TITLE">
+      <p class="eyebrow">A BOSS RUSH IN PRECISION</p>
+      <h1>GHOSTLINE</h1>
+      <p class="overlay-subtitle">ONE BLADE. ONE LAST CHANCE.</p>
+      <p class="control-hint">LEFT: MOVE&nbsp; • &nbsp;RIGHT: PARRY / DODGE</p>
+      <button id="start-button" class="primary-action" type="button">TAP TO DUEL</button>
+    </section>
+
+    <section class="overlay-panel" data-screen="VICTORY" hidden>
+      <p class="eyebrow">THE FIRST EXECUTION IS COMPLETE</p>
+      <h2>EXECUTIONER FELLED</h2>
+      <div class="stat-grid">
+        <div class="stat-cell"><span>TIME</span><strong id="stat-time">00:00</strong></div>
+        <div class="stat-cell"><span>PARRIES</span><strong id="stat-parries">0</strong></div>
+        <div class="stat-cell"><span>MAX VOLLEY</span><strong id="stat-volley">0</strong></div>
+        <div class="stat-cell"><span>HITS TAKEN</span><strong id="stat-hits">0</strong></div>
+      </div>
+      <button id="victory-rematch" class="primary-action" type="button">REMATCH</button>
+    </section>
+
+    <section class="overlay-panel" data-screen="DEFEAT" hidden>
+      <p class="eyebrow">THE LINE ENDS HERE</p>
+      <h2 class="defeat-title">SHATTERED</h2>
+      <p class="boss-remains">EXECUTIONER REMAINS</p>
+      <p class="boss-status">HP <strong id="boss-remaining-hp">4 / 4</strong><span>PHASE <strong id="boss-remaining-phase">I</strong></span></p>
+      <button id="defeat-rematch" class="primary-action" type="button">REMATCH</button>
+    </section>
+  </div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
