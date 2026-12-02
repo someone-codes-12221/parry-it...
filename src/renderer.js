@@ -75,7 +75,7 @@ export class Renderer {
     ctx.restore();
 
     this.drawHud(ctx, engine, player, fps, enemyManager.wave);
-    this.drawScreenFlashes(engine);
+    this.drawScreenFlashes(engine, player);
   }
 
   drawArena(ctx, engine) {
@@ -473,7 +473,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawScreenFlashes(engine) {
+  drawScreenFlashes(engine, player) {
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
@@ -483,10 +483,17 @@ export class Renderer {
     }
 
     if (engine.impactInvertFrames > 0) {
+      // Keep the combo impact accent local to the player instead of inverting
+      // the entire viewport, which can look like a browser/rendering glitch.
+      const screenX = this.offsetX + player.x * this.scale;
+      const screenY = this.offsetY + player.y * this.scale;
       ctx.save();
       ctx.globalCompositeOperation = "difference";
+      ctx.globalAlpha = 0.72;
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, this.logicalW, this.logicalH);
+      ctx.beginPath();
+      ctx.arc(screenX, screenY, 30 * this.scale, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
