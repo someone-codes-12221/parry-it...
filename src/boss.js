@@ -28,9 +28,12 @@ function drawBoss(ctx, screenPos, scale, boss) {
   const glowColor = phaseTwo || crimsonWindup ? "#ff1745" : "#ffffff";
   const pulse = 0.5 + Math.sin(performance.now() * 0.012) * 0.5;
   const facing = screenAngle(boss.facingAngle);
+  const breathing = Math.sin(performance.now() * 0.0035) * 1.5 * scale;
 
   ctx.save();
   ctx.translate(screenPos.x, screenPos.y);
+  ctx.translate(0, breathing);
+  drawBossCloth(ctx, boss.clothNodes, scale);
 
   // Broad, sharply tapered ink silhouette.
   ctx.beginPath();
@@ -91,17 +94,23 @@ function drawBoss(ctx, screenPos, scale, boss) {
   ctx.stroke();
 
   // Two narrow, always-readable eye slits.
-  ctx.shadowColor = phaseTwo ? "#ff1745" : "#ffffff";
-  ctx.shadowBlur = (staggered ? 5 : 13 + pulse * 4) * scale;
+  ctx.fillStyle = phaseTwo ? "rgba(255,23,69,0.25)" : "rgba(255,255,255,0.24)";
+  ctx.fillRect(-12 * scale, -107 * scale, 11 * scale, 6 * scale);
+  ctx.fillRect(1 * scale, -107 * scale, 11 * scale, 6 * scale);
   ctx.fillStyle = phaseTwo ? "#ff1745" : "#ffffff";
   ctx.fillRect(-10 * scale, -105 * scale, 7 * scale, 2.5 * scale);
   ctx.fillRect(3 * scale, -105 * scale, 7 * scale, 2.5 * scale);
-  ctx.shadowBlur = 0;
 
   // Massive executioner's greatsword. The raised angle is distinct during wind-up.
-  const swordAngle = facing + (activeWindup ? -0.62 : activeAttack ? 0.35 : -0.18);
+  const swordAngle = facing +
+    (activeWindup
+      ? (crimsonWindup ? 0.76 : -0.88)
+      : activeAttack
+        ? 0.78
+        : -0.18 + Math.sin(performance.now() * 0.0017) * 0.035);
+  const swordLift = activeWindup ? -18 * scale : activeAttack ? 8 * scale : 0;
   ctx.save();
-  ctx.translate(25 * scale, -70 * scale);
+  ctx.translate(25 * scale, -70 * scale + swordLift);
   ctx.rotate(swordAngle + Math.PI * 0.5);
 
   ctx.beginPath();
@@ -120,10 +129,16 @@ function drawBoss(ctx, screenPos, scale, boss) {
   ctx.beginPath();
   ctx.moveTo(0, -105 * scale);
   ctx.lineTo(0, 14 * scale);
+  ctx.strokeStyle = phaseTwo || crimsonWindup
+    ? "rgba(255,42,75,0.34)"
+    : "rgba(255,255,255,0.34)";
+  ctx.lineWidth = Math.max(3, activeWindup ? 5 * scale : 3.5 * scale);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -105 * scale);
+  ctx.lineTo(0, 14 * scale);
   ctx.strokeStyle = glowColor;
-  ctx.lineWidth = Math.max(1, activeWindup ? 3.2 * scale : 1.5 * scale);
-  ctx.shadowColor = glowColor;
-  ctx.shadowBlur = (activeWindup ? 22 : activeAttack ? 15 : 5) * scale;
+  ctx.lineWidth = Math.max(1, activeWindup ? 2.1 * scale : 1.25 * scale);
   ctx.stroke();
 
   ctx.beginPath();
@@ -131,28 +146,50 @@ function drawBoss(ctx, screenPos, scale, boss) {
   ctx.lineTo(17 * scale, 15 * scale);
   ctx.strokeStyle = "#b8b8c6";
   ctx.lineWidth = Math.max(2, 4 * scale);
-  ctx.shadowBlur = 0;
   ctx.stroke();
 
   if (activeWindup || activeAttack) {
     ctx.beginPath();
     ctx.arc(0, -106 * scale, (activeWindup ? 8 : 5) * scale, 0, Math.PI * 2);
     ctx.fillStyle = glowColor;
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 18 * scale;
     ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -106 * scale, (activeWindup ? 11 : 7) * scale, 0, Math.PI * 2);
+    ctx.strokeStyle = phaseTwo ? "rgba(255,42,75,0.64)" : "rgba(255,255,255,0.64)";
+    ctx.lineWidth = Math.max(0.8, scale);
+    ctx.stroke();
   }
 
   ctx.restore();
+
+  // The last quarter-second of every wind-up gets a sharp four-point weapon glint.
+  if (activeWindup && boss.stateTimer <= 0.25) {
+    const tipX = 25 * scale + Math.sin(swordAngle + Math.PI * 0.5) * 115 * scale;
+    const tipY = -70 * scale + swordLift - Math.cos(swordAngle + Math.PI * 0.5) * 115 * scale;
+    const glintColor = boss.currentPattern === "CLEAVE" ? "#ff234d" : "#fff7d7";
+    drawFourPointGlint(
+      ctx,
+      tipX,
+      tipY,
+      9 + pulse * 4,
+      glintColor,
+      performance.now() * 0.003,
+      scale
+    );
+  }
 
   if (activeWindup && boss.currentPattern === "VOLLEY") {
     ctx.save();
     ctx.translate(screenPos.x - 31 * scale, screenPos.y - 73 * scale);
     ctx.beginPath();
     ctx.arc(0, 0, 9 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = phaseTwo ? "rgba(255,49,84,0.28)" : "rgba(255,245,204,0.32)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 15 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, 9 * scale, 0, Math.PI * 2);
     ctx.fillStyle = phaseTwo ? "#ff3154" : "#fff5cc";
-    ctx.shadowColor = phaseTwo ? "#ff1745" : "#ffffff";
-    ctx.shadowBlur = 22 * scale;
     ctx.fill();
     ctx.restore();
   }
@@ -166,6 +203,68 @@ function drawBoss(ctx, screenPos, scale, boss) {
   }
 
   ctx.restore();
+}
+
+function drawFourPointGlint(ctx, x, y, size, color, rotation, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.beginPath();
+  ctx.moveTo(0, -size * scale);
+  ctx.lineTo(size * 0.24 * scale, -size * 0.22 * scale);
+  ctx.lineTo(size * scale, 0);
+  ctx.lineTo(size * 0.24 * scale, size * 0.22 * scale);
+  ctx.lineTo(0, size * scale);
+  ctx.lineTo(-size * 0.24 * scale, size * 0.22 * scale);
+  ctx.lineTo(-size * scale, 0);
+  ctx.lineTo(-size * 0.24 * scale, -size * 0.22 * scale);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.86)";
+  ctx.lineWidth = Math.max(0.7, scale * 0.7);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBossCloth(ctx, nodes, scale) {
+  if (!nodes || nodes.length < 5) return;
+  const widths = [13, 11, 8, 4.3, 0.7];
+  const left = [];
+  const right = [];
+
+  for (let index = 0; index < 5; index += 1) {
+    const previous = nodes[Math.max(0, index - 1)];
+    const next = nodes[Math.min(4, index + 1)];
+    const dx = next.x - previous.x;
+    const dy = (next.y - previous.y) * ISO_SCALE_Y;
+    const length = Math.hypot(dx, dy) || 1;
+    const px = -dy / length;
+    const py = dx / length;
+    const x = nodes[index].x * scale;
+    const y = nodes[index].y * ISO_SCALE_Y * scale;
+    const width = widths[index] * scale;
+    left.push({ x: x + px * width, y: y + py * width });
+    right.push({ x: x - px * width, y: y - py * width });
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(left[0].x, left[0].y);
+  for (let index = 1; index < left.length; index += 1) ctx.lineTo(left[index].x, left[index].y);
+  for (let index = right.length - 1; index >= 0; index -= 1) ctx.lineTo(right[index].x, right[index].y);
+  ctx.closePath();
+  ctx.fillStyle = "#2a1018";
+  ctx.fill();
+  ctx.strokeStyle = "#ff2a4b";
+  ctx.lineWidth = Math.max(1, 1.25 * scale);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(left[1].x, left[1].y);
+  ctx.lineTo(left[3].x, left[3].y);
+  ctx.strokeStyle = "rgba(255,42,75,0.76)";
+  ctx.lineWidth = Math.max(0.7, 0.8 * scale);
+  ctx.stroke();
 }
 
 export class Boss {
@@ -190,6 +289,11 @@ export class Boss {
     this.patternBag = [];
     this.recentPatterns = [];
     this.lungeDirection = { x: 0, y: 1 };
+    this.clothNodes = [];
+    this.clothLastX = this.x;
+    this.clothLastY = this.y;
+    this._resetCloth();
+    this.engine = null;
   }
 
   reset() {
@@ -211,6 +315,54 @@ export class Boss {
     this.patternBag.length = 0;
     this.recentPatterns.length = 0;
     this.lungeDirection = { x: 0, y: 1 };
+    this._resetCloth();
+  }
+
+  _resetCloth() {
+    const backX = -Math.cos(this.facingAngle);
+    const backY = -Math.sin(this.facingAngle);
+    this.clothNodes.length = 0;
+    for (let index = 0; index < 5; index += 1) {
+      this.clothNodes.push({
+        x: backX * index * 13,
+        y: backY * index * 13
+      });
+    }
+    this.clothLastX = this.x;
+    this.clothLastY = this.y;
+  }
+
+  _updateCloth(dt) {
+    const velocityX = dt > 0 ? (this.x - this.clothLastX) / dt : 0;
+    const velocityY = dt > 0 ? (this.y - this.clothLastY) / dt : 0;
+    this.clothLastX = this.x;
+    this.clothLastY = this.y;
+
+    const speed = Math.hypot(velocityX, velocityY);
+    let trailX = speed > 8 ? -velocityX / speed : -Math.cos(this.facingAngle);
+    let trailY = speed > 8 ? -velocityY / speed : -Math.sin(this.facingAngle);
+    const length = Math.hypot(trailX, trailY) || 1;
+    trailX /= length;
+    trailY /= length;
+    const wind = Math.sin(performance.now() * 0.0015) * 0.24;
+
+    this.clothNodes[0].x = 0;
+    this.clothNodes[0].y = 0;
+    for (let index = 1; index < 5; index += 1) {
+      const previous = this.clothNodes[index - 1];
+      const node = this.clothNodes[index];
+      const targetX = previous.x + trailX * 13 - trailY * wind * index;
+      const targetY = previous.y + trailY * 13 + trailX * wind * index;
+      const follow = Math.min(1, dt * (this.state === "ATTACK_ACTIVE" ? 15 : 9));
+      node.x += (targetX - node.x) * follow;
+      node.y += (targetY - node.y) * follow;
+
+      const dx = node.x - previous.x;
+      const dy = node.y - previous.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      node.x = previous.x + dx / distance * 13;
+      node.y = previous.y + dy / distance * 13;
+    }
   }
 
   setState(state, duration = 0) {
@@ -424,6 +576,11 @@ export class Boss {
       this.volleyWait = false;
       combat?.clearAttacksFor(this);
       particles.spawnCallout(this.x, this.y, "BREAK!", "#ffd700");
+      if (this.engine) {
+        this.engine.camera.zoom = 1.09;
+        this.engine.camera.targetZoom = 1;
+        this.engine.speedLinesTimer = 0.28;
+      }
       particles.spawnFloorRing(this.x, this.y, {
         radius: 22,
         maxRadius: 132,
@@ -510,6 +667,16 @@ export class Boss {
             this.volleyWait = true;
             this.setState("RECOVERY", 5.0);
           } else {
+            if (this.currentPattern === "SLAM") {
+              particles.spawnFloorScar(this.x, this.y, "CRACK", this.facingAngle);
+            } else if (this.currentPattern === "FLURRY" || this.currentPattern === "CLEAVE") {
+              particles.spawnSlashRibbon(
+                this.x,
+                this.y,
+                this.facingAngle + Math.PI * 0.5,
+                this.currentPattern === "CLEAVE" ? "#ff2a4b" : "#fff7df"
+              );
+            }
             this.setState("ATTACK_ACTIVE", this.currentPattern === "CLEAVE" ? 0.14 : 0.12);
           }
         }
@@ -587,6 +754,8 @@ export class Boss {
       default:
         break;
     }
+
+    this._updateCloth(simDt);
   }
 
   queueRender() {
