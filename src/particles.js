@@ -82,7 +82,7 @@ export class ParticleManager {
       angle,
       life: 0.19,
       maxLife: 0.19,
-      length: 1400
+      length: 1800
     });
   }
 
