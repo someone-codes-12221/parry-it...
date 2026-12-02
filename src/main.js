@@ -35,7 +35,7 @@ export const engine = {
   }
 };
 
-const player = new Player();
+export const player = new Player();
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
