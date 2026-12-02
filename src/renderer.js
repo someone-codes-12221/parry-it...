@@ -1,3 +1,5 @@
+import { getHudLayout } from "./input.js";
+
 export const ARENA_RADIUS = 320;
 export const ISO_SCALE_Y = 0.72;
 
@@ -19,10 +21,11 @@ let camera = { x: 0, y: 0, shakeX: 0, shakeY: 0 };
 const renderQueue = [];
 let queueOrder = 0;
 
-const TEST_PILLARS = [
+export const PILLARS = [
   {
     x: -110,
     y: -60,
+    radius: 22,
     width: 48,
     height: 78,
     shadowRadiusX: 30,
@@ -31,6 +34,7 @@ const TEST_PILLARS = [
   {
     x: 110,
     y: 70,
+    radius: 22,
     width: 48,
     height: 78,
     shadowRadiusX: 30,
@@ -268,7 +272,7 @@ export function renderFrame() {
   ctx.globalCompositeOperation = "source-over";
 
   // Add the static depth-test pillars to this frame's normal render queue.
-  for (const pillar of TEST_PILLARS) {
+  for (const pillar of PILLARS) {
     queueEntity({
       ...pillar,
       draw: (context, position, scale) => drawMonolith(context, position, scale, pillar)
@@ -299,7 +303,90 @@ export function drawImpactFlash() {
   ctx.restore();
 }
 
-export function drawDebugReadout(fps) {
+function drawHudButton(button, label, pressed, primary) {
+  ctx.save();
+  ctx.translate(button.x, button.y);
+
+  const scale = pressed ? 1.07 : 1;
+  ctx.scale(scale, scale);
+
+  const radius = button.radius;
+  const accent = primary ? "#f0d99c" : "#a9e9f4";
+  ctx.shadowColor = primary
+    ? "rgba(240, 217, 156, 0.48)"
+    : "rgba(169, 233, 244, 0.36)";
+  ctx.shadowBlur = pressed ? 20 : 8;
+
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fillStyle = pressed
+    ? "rgba(230, 235, 245, 0.20)"
+    : "rgba(22, 23, 31, 0.80)";
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = pressed ? 2.2 : 1.5;
+  ctx.strokeStyle = pressed ? "#ffffff" : accent;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 6, 0, Math.PI * 2);
+  ctx.strokeStyle = primary
+    ? "rgba(240, 217, 156, 0.24)"
+    : "rgba(169, 233, 244, 0.20)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = pressed ? "#ffffff" : "#d8d9e2";
+  ctx.font = primary
+    ? '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+    : '700 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, 0, 1);
+
+  ctx.restore();
+}
+
+export function drawHud(inputState = {}) {
+  if (!ctx) return;
+
+  const layout = getHudLayout(logicalWidth, logicalHeight);
+  const joystick = inputState.joystick;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+
+  if (joystick?.active) {
+    ctx.beginPath();
+    ctx.arc(joystick.originX, joystick.originY, 60, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(220, 225, 238, 0.055)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(220, 225, 238, 0.30)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(joystick.originX, joystick.originY, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(235, 238, 248, 0.20)";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(joystick.knobX, joystick.knobY, 18, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(230, 234, 246, 0.22)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(245, 247, 255, 0.62)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  drawHudButton(layout.dodge, "DODGE", Boolean(inputState.dodgePressed), false);
+  drawHudButton(layout.parry, "PARRY", Boolean(inputState.parryPressed), true);
+  ctx.restore();
+}
+
+export function drawDebugReadout(fps, playerState = "IDLE") {
   if (!ctx) return;
 
   ctx.save();
@@ -309,7 +396,9 @@ export function drawDebugReadout(fps) {
   ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
   ctx.textBaseline = "top";
   ctx.fillText(
-    "FPS: " + Math.round(fps) + "  DPR: " + dpr.toFixed(2) + "  ARENA: READY",
+    "FPS: " + Math.round(fps) +
+      "  DPR: " + dpr.toFixed(2) +
+      "  STATE: " + playerState,
     12,
     12
   );
