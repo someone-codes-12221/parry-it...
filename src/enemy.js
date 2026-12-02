@@ -204,6 +204,8 @@ export class EnemyManager {
 
     for (let i = this.bullets.length - 1; i >= 0; i -= 1) {
       const bullet = this.bullets[i];
+      bullet.prevX = bullet.x;
+      bullet.prevY = bullet.y;
       bullet.x += bullet.vx * simDt;
       bullet.y += bullet.vy * simDt;
 
@@ -286,6 +288,8 @@ export class EnemyManager {
     const bullet = {
       x: enemy.x + Math.cos(enemy.aimAngle) * (enemy.radius + 5),
       y: enemy.y + Math.sin(enemy.aimAngle) * (enemy.radius + 5),
+      prevX: enemy.x + Math.cos(enemy.aimAngle) * (enemy.radius + 5),
+      prevY: enemy.y + Math.sin(enemy.aimAngle) * (enemy.radius + 5),
       vx: Math.cos(enemy.aimAngle) * speed,
       vy: Math.sin(enemy.aimAngle) * speed,
       radius: 6
@@ -296,7 +300,7 @@ export class EnemyManager {
   }
 
   handleDashSegment(player, ax, ay, bx, by) {
-    for (let i = 0; i < this.enemies.length; i += 1) {
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i];
       if (player.hitIds.has(enemy.id)) continue;
 
@@ -372,7 +376,16 @@ export class EnemyManager {
     for (let i = this.bullets.length - 1; i >= 0; i -= 1) {
       const bullet = this.bullets[i];
       const hitRadius = player.radius + bullet.radius;
-      if (distanceSquared(player.x, player.y, bullet.x, bullet.y) >= hitRadius * hitRadius) {
+      const relativeStartX = (bullet.prevX ?? bullet.x) - player.prevX;
+      const relativeStartY = (bullet.prevY ?? bullet.y) - player.prevY;
+      const relativeEndX = bullet.x - player.x;
+      const relativeEndY = bullet.y - player.y;
+      const nearest = closestPointOnSegment(
+        0, 0,
+        relativeStartX, relativeStartY,
+        relativeEndX, relativeEndY
+      );
+      if (nearest.x * nearest.x + nearest.y * nearest.y >= hitRadius * hitRadius) {
         continue;
       }
 
@@ -385,7 +398,12 @@ export class EnemyManager {
 
     for (const enemy of this.enemies) {
       const hitRadius = player.radius + enemy.radius;
-      if (distanceSquared(player.x, player.y, enemy.x, enemy.y) < hitRadius * hitRadius) {
+      const nearest = closestPointOnSegment(
+        enemy.x, enemy.y,
+        player.prevX, player.prevY,
+        player.x, player.y
+      );
+      if (distanceSquared(nearest.x, nearest.y, enemy.x, enemy.y) < hitRadius * hitRadius) {
         this.damagePlayer(player, enemy.x, enemy.y);
         break;
       }
