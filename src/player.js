@@ -264,9 +264,11 @@ export class Player {
     switch (this.state) {
       case "DODGE": {
         // Parry never slows an active dodge: the full 560-unit dash is preserved.
+        // Clamp the final movement step so total dash travel is exactly 0.20s.
+        const dashDt = Math.min(dt, Math.max(0, this.stateTimer));
         this._moveWithCollisions(
-          this.dodgeDirection.x * DODGE_SPEED * dt,
-          this.dodgeDirection.y * DODGE_SPEED * dt,
+          this.dodgeDirection.x * DODGE_SPEED * dashDt,
+          this.dodgeDirection.y * DODGE_SPEED * dashDt,
           pillars
         );
 
