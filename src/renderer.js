@@ -18,6 +18,9 @@ let centerX = 0;
 let centerY = 0;
 let camera = { x: 0, y: 0, shakeX: 0, shakeY: 0 };
 let lightsOutBlend = 0;
+let ambientAsh = [];
+let ambientAshBlend = 0;
+const floorLightQueue = [];
 
 function mixHex(from, to, amount) {
   const t = Math.max(0, Math.min(1, amount));
@@ -95,16 +98,19 @@ function updateViewScale() {
 }
 
 export function worldToScreen(wx, wy, wz = 0) {
+  const zoom = camera.zoom ?? 1;
+  const scale = viewScale * zoom;
   return {
-    x: centerX + (wx + camera.x) * viewScale + camera.shakeX,
-    y: centerY + ((wy + camera.y) * ISO_SCALE_Y - wz) * viewScale + camera.shakeY
+    x: centerX + (wx + camera.x) * scale + camera.shakeX,
+    y: centerY + ((wy + camera.y) * ISO_SCALE_Y - wz) * scale + camera.shakeY
   };
 }
 
 export function screenToWorld(sx, sy) {
+  const scale = viewScale * (camera.zoom ?? 1);
   return {
-    x: (sx - centerX - camera.shakeX) / viewScale - camera.x,
-    y: ((sy - centerY - camera.shakeY) / viewScale) / ISO_SCALE_Y - camera.y
+    x: (sx - centerX - camera.shakeX) / scale - camera.x,
+    y: ((sy - centerY - camera.shakeY) / scale) / ISO_SCALE_Y - camera.y
   };
 }
 
@@ -121,6 +127,17 @@ export function queueEntity(entity) {
   renderQueue.push({ ...entity, _queueOrder: queueOrder++ });
 }
 
+export function queueFloorLight(light) {
+  if (!light || !Number.isFinite(light.x) || !Number.isFinite(light.y)) return;
+  if (floorLightQueue.length >= 12) return;
+  floorLightQueue.push(light);
+}
+
+export function setAmbientAsh(motes, blend = 0) {
+  ambientAsh = Array.isArray(motes) ? motes : [];
+  ambientAshBlend = Math.max(0, Math.min(1, blend));
+}
+
 export function queueFloorEffect(effect) {
   if (
     !effect ||
@@ -134,13 +151,59 @@ export function queueFloorEffect(effect) {
   floorEffectQueue.push(effect);
 }
 
+function drawArenaSlab(arenaCenter, radiusX, radiusY) {
+  const depth = 26 * viewScale * (camera.zoom ?? 1);
+  const cx = arenaCenter.x;
+  const cy = arenaCenter.y;
+  const gradient = ctx.createLinearGradient(cx, cy, cx, cy + depth);
+  gradient.addColorStop(0, "#14141b");
+  gradient.addColorStop(0.38, "#101017");
+  gradient.addColorStop(1, "#09090d");
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx + radiusX, cy);
+  ctx.ellipse(cx, cy, radiusX, radiusY, 0, 0, Math.PI);
+  ctx.lineTo(cx - radiusX, cy + depth);
+  ctx.ellipse(cx, cy + depth, radiusX, radiusY, 0, Math.PI, 0, true);
+  ctx.closePath();
+  ctx.fillStyle = gradient;
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = "rgba(115, 116, 137, 0.11)";
+  ctx.lineWidth = Math.max(0.7, viewScale * (camera.zoom ?? 1));
+  for (let index = -4; index <= 4; index += 1) {
+    const x = cx + radiusX * index * 0.19;
+    const normalizedX = (x - cx) / radiusX;
+    const topY = cy + radiusY * Math.sqrt(Math.max(0, 1 - normalizedX * normalizedX));
+    ctx.beginPath();
+    ctx.moveTo(x, topY);
+    ctx.lineTo(x, topY + depth * 0.92);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + depth, radiusX, radiusY, 0, 0, Math.PI);
+  ctx.strokeStyle = "rgba(2, 2, 5, 0.9)";
+  ctx.lineWidth = Math.max(1.5, 2 * viewScale);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawArenaFloor() {
   ctx.fillStyle = VOID_COLOR;
   ctx.fillRect(0, 0, logicalWidth, logicalHeight);
 
   const arenaCenter = worldToScreen(0, 0);
-  const radiusX = ARENA_RADIUS * viewScale;
-  const radiusY = ARENA_RADIUS * ISO_SCALE_Y * viewScale;
+  const scale = viewScale * (camera.zoom ?? 1);
+  const radiusX = ARENA_RADIUS * scale;
+  const radiusY = ARENA_RADIUS * ISO_SCALE_Y * scale;
+
+  // The front half of this extruded slab sits visibly beneath the arena ellipse.
+  drawArenaSlab(arenaCenter, radiusX, radiusY);
 
   ctx.beginPath();
   ctx.ellipse(arenaCenter.x, arenaCenter.y, radiusX, radiusY, 0, 0, Math.PI * 2);
@@ -169,29 +232,21 @@ function drawArenaFloor() {
 
   ctx.strokeStyle = GRID_COLOR;
   ctx.globalAlpha = 1 - lightsOutBlend * 0.68;
-  ctx.lineWidth = Math.max(0.6, 1 * viewScale);
+  ctx.lineWidth = Math.max(0.6, 1 * scale);
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.restore();
 
   ctx.beginPath();
-  ctx.ellipse(
-    arenaCenter.x,
-    arenaCenter.y,
-    radiusX * 0.85,
-    radiusY * 0.85,
-    0,
-    0,
-    Math.PI * 2
-  );
+  ctx.ellipse(arenaCenter.x, arenaCenter.y, radiusX * 0.85, radiusY * 0.85, 0, 0, Math.PI * 2);
   ctx.strokeStyle = "rgba(150, 75, 85, 0.18)";
-  ctx.lineWidth = Math.max(1, 1.25 * viewScale);
+  ctx.lineWidth = Math.max(1, 1.25 * scale);
   ctx.stroke();
 
   ctx.beginPath();
   ctx.ellipse(arenaCenter.x, arenaCenter.y, radiusX, radiusY, 0, 0, Math.PI * 2);
   ctx.strokeStyle = RIM_COLOR;
-  ctx.lineWidth = Math.max(1.5, 2 * viewScale);
+  ctx.lineWidth = Math.max(1.5, 2 * scale);
   ctx.stroke();
 }
 
@@ -200,9 +255,10 @@ function drawGroundShadow(entity) {
 
   const screenPos = worldToScreen(entity.x, entity.y);
   const baseSize = entity.width || 36;
-  const radiusX = (entity.shadowRadiusX ?? baseSize * 0.62) * viewScale;
-  const radiusY = (entity.shadowRadiusY ?? baseSize * 0.24) * ISO_SCALE_Y * viewScale;
-  const offsetY = (entity.shadowOffsetY ?? 4) * ISO_SCALE_Y * viewScale;
+  const scale = viewScale * (camera.zoom ?? 1);
+  const radiusX = (entity.shadowRadiusX ?? baseSize * 0.62) * scale;
+  const radiusY = (entity.shadowRadiusY ?? baseSize * 0.24) * ISO_SCALE_Y * scale;
+  const offsetY = (entity.shadowOffsetY ?? 4) * ISO_SCALE_Y * scale;
 
   ctx.beginPath();
   ctx.ellipse(
@@ -271,16 +327,88 @@ function drawMonolith(ctx2d, screenPos, scale, entity) {
   ctx2d.stroke();
 }
 
+function drawFloorLights() {
+  if (floorLightQueue.length === 0) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const zoomScale = viewScale * (camera.zoom ?? 1);
+
+  for (const light of floorLightQueue) {
+    const position = worldToScreen(light.x, light.y);
+    const radius = Math.max(1, (light.radius ?? 54) * zoomScale);
+    const gradient = ctx.createRadialGradient(position.x, position.y, 0, position.x, position.y, radius);
+    const color = light.color ?? "#fff0b8";
+    const alpha = Math.max(0, Math.min(1, light.alpha ?? 0.24));
+    gradient.addColorStop(0, color === "#ff2a4b"
+      ? "rgba(255, 42, 75, " + alpha + ")"
+      : "rgba(255, 246, 205, " + alpha + ")");
+    gradient.addColorStop(0.42, color === "#ff2a4b"
+      ? "rgba(255, 42, 75, " + (alpha * 0.34) + ")"
+      : "rgba(255, 228, 160, " + (alpha * 0.34) + ")");
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+    ctx.save();
+    ctx.translate(position.x, position.y);
+    ctx.scale(1, ISO_SCALE_Y);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  floorLightQueue.length = 0;
+}
+
+function drawAmbientAsh() {
+  if (!ambientAsh.length) return;
+
+  const arenaCenter = worldToScreen(0, 0);
+  const scale = viewScale * (camera.zoom ?? 1);
+  const radiusX = ARENA_RADIUS * scale;
+  const radiusY = ARENA_RADIUS * ISO_SCALE_Y * scale;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(arenaCenter.x, arenaCenter.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  for (const mote of ambientAsh) {
+    const position = worldToScreen(mote.x, mote.y, 3 + Math.sin(mote.phase) * 2);
+    const alpha = 0.25 + ambientAshBlend * 0.30;
+    const red = Math.round(200 + 55 * ambientAshBlend);
+    const green = Math.round(200 - 158 * ambientAshBlend);
+    const blue = Math.round(215 - 140 * ambientAshBlend);
+
+    ctx.fillStyle = "rgba(" + red + "," + green + "," + blue + "," + alpha + ")";
+    ctx.beginPath();
+    ctx.ellipse(
+      position.x,
+      position.y,
+      mote.size * scale * (1 + ambientAshBlend * 0.45),
+      Math.max(0.6, mote.size * scale * 0.34),
+      mote.phase,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawGroundPass(entities) {
   for (const entity of entities) {
     drawGroundShadow(entity);
   }
 
-  // Floor telegraphs and expanding ground rings sit above shadows but below bodies.
   const effects = floorEffectQueue.splice(0);
   for (const effect of effects) {
-    effect.draw(ctx, worldToScreen(effect.x, effect.y), viewScale);
+    effect.draw(ctx, worldToScreen(effect.x, effect.y), viewScale * (camera.zoom ?? 1));
   }
+
+  drawFloorLights();
+  drawAmbientAsh();
 }
 
 function drawEntityPass(entities) {
@@ -296,11 +424,74 @@ function drawEntityPass(entities) {
 
   for (const entity of entities) {
     const screenPos = worldToScreen(entity.x, entity.y, entity.wz ?? 0);
-    entity.draw(ctx, screenPos, viewScale);
+    entity.draw(ctx, screenPos, viewScale * (camera.zoom ?? 1));
   }
 }
 
-export function renderFrame(impactFlashFrames = 0, lightsOut = false) {
+function drawMangaSpeedLines(timer) {
+  if (timer <= 0) return;
+
+  const center = worldToScreen(0, 0);
+  const alpha = Math.min(1, timer / 0.28) * 0.62;
+  ctx.save();
+  ctx.lineCap = "square";
+
+  for (let index = 0; index < 24; index += 1) {
+    const angle = (Math.PI * 2 * index) / 24 + 0.035;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const reach = Math.max(logicalWidth, logicalHeight) * 0.74;
+    const inner = 44 + (index % 3) * 13;
+    const outerX = center.x + dx * reach;
+    const outerY = center.y + dy * reach;
+    const innerX = center.x + dx * inner;
+    const innerY = center.y + dy * inner;
+
+    ctx.beginPath();
+    ctx.moveTo(outerX, outerY);
+    ctx.lineTo(innerX, innerY);
+    ctx.strokeStyle = index % 2 === 0
+      ? "rgba(245, 245, 250, " + (alpha * 0.82) + ")"
+      : "rgba(0, 0, 0, " + (alpha * 0.9) + ")";
+    ctx.lineWidth = index % 4 === 0 ? 2.2 : 1.15;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawVignetteAndDamage(effects = {}) {
+  const centerX = logicalWidth * 0.5;
+  const centerY = logicalHeight * 0.5;
+  const radius = Math.hypot(centerX, centerY);
+  const vignette = ctx.createRadialGradient(centerX, centerY, radius * 0.25, centerX, centerY, radius);
+  vignette.addColorStop(0, "rgba(4, 4, 7, 0)");
+  vignette.addColorStop(0.62, "rgba(4, 4, 7, 0.04)");
+  vignette.addColorStop(1, "rgba(4, 4, 7, 0.58)");
+
+  ctx.save();
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+  if (effects.playerHp === 1) {
+    const pulse = 0.5 + Math.sin((effects.time ?? 0) * 0.006) * 0.5;
+    ctx.strokeStyle = "rgba(180, 15, 35, " + (0.12 + pulse * 0.10) + ")";
+    ctx.lineWidth = 18;
+    ctx.strokeRect(9, 9, logicalWidth - 18, logicalHeight - 18);
+  }
+
+  if ((effects.damageFlashFrames ?? 0) > 0) {
+    const flashAlpha = effects.damageFlashFrames >= 2 ? 0.72 : 0.42;
+    ctx.strokeStyle = "rgba(255, 255, 255, " + flashAlpha + ")";
+    ctx.lineWidth = 7;
+    ctx.strokeRect(3.5, 3.5, logicalWidth - 7, logicalHeight - 7);
+    ctx.strokeStyle = "rgba(255, 42, 75, " + (flashAlpha * 0.8) + ")";
+    ctx.lineWidth = 15;
+    ctx.strokeRect(7, 7, logicalWidth - 14, logicalHeight - 14);
+  }
+  ctx.restore();
+}
+
+export function renderFrame(impactFlashFrames = 0, lightsOut = false, effects = {}) {
   if (!ctx) return;
 
   const targetBlend = lightsOut ? 1 : 0;
@@ -312,7 +503,6 @@ export function renderFrame(impactFlashFrames = 0, lightsOut = false) {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
 
-  // Add the static depth-test pillars to this frame's normal render queue.
   for (const pillar of PILLARS) {
     queueEntity({
       ...pillar,
@@ -323,16 +513,19 @@ export function renderFrame(impactFlashFrames = 0, lightsOut = false) {
   const entities = renderQueue.splice(0);
   queueOrder = 0;
 
-  // Pass 1: void, arena floor, tactical grid, warning ring, and rim.
+  // Pass 1: void, extruded platform, arena floor, grid and rim.
   drawArenaFloor();
 
-  // Pass 2: all ground shadows are drawn before any upright body.
+  // Pass 2: ground shadows, scars, telegraphs, additive light pools and ash.
   drawGroundPass(entities);
 
-  // Pass 3: upright bodies are drawn back-to-front using world Y, then X.
+  // Pass 3: all upright entities remain Y/X sorted.
   drawEntityPass(entities);
 
-  // Manga ink inversion belongs between the world and the screen-space HUD.
+  // Pass 4 world-space punch effects sit behind the screen-space HUD.
+  drawMangaSpeedLines(effects.speedLinesTimer ?? 0);
+  drawVignetteAndDamage(effects);
+
   if (impactFlashFrames > 0) {
     ctx.save();
     ctx.globalCompositeOperation = "difference";
@@ -341,6 +534,8 @@ export function renderFrame(impactFlashFrames = 0, lightsOut = false) {
     ctx.fillRect(0, 0, logicalWidth, logicalHeight);
     ctx.restore();
   }
+
+  floorLightQueue.length = 0;
 }
 
 export function drawImpactFlash() {
@@ -363,11 +558,6 @@ function drawHudButton(button, label, pressed, primary) {
 
   const radius = button.radius;
   const accent = primary ? "#f0d99c" : "#a9e9f4";
-  ctx.shadowColor = primary
-    ? "rgba(240, 217, 156, 0.48)"
-    : "rgba(169, 233, 244, 0.36)";
-  ctx.shadowBlur = pressed ? 20 : 8;
-
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, Math.PI * 2);
   ctx.fillStyle = pressed
@@ -375,7 +565,6 @@ function drawHudButton(button, label, pressed, primary) {
     : "rgba(22, 23, 31, 0.80)";
   ctx.fill();
 
-  ctx.shadowBlur = 0;
   ctx.lineWidth = pressed ? 2.2 : 1.5;
   ctx.strokeStyle = pressed ? "#ffffff" : accent;
   ctx.stroke();
@@ -503,9 +692,9 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
     ctx.rect(barX, postureY, barWidth, barHeight);
     ctx.clip();
     ctx.fillStyle = broken && pulse > 0.35 ? "#ffffff" : "#ffd700";
-    ctx.shadowColor = "#ffd700";
-    ctx.shadowBlur = broken ? 16 : 7;
     ctx.fillRect(barX, postureY, barWidth * postureRatio, barHeight);
+    ctx.fillStyle = "rgba(255, 255, 235, 0.35)";
+    ctx.fillRect(barX, postureY, barWidth * postureRatio, 1.2);
     ctx.restore();
   }
 
