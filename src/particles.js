@@ -80,6 +80,7 @@ export class ParticleManager {
   constructor() {
     this.items = [];
     this.floorScars = [];
+    this.floorScarWrite = 0;
     this.ash = [];
     this.ashBlend = 0;
     this._initAsh();
@@ -146,10 +147,6 @@ export class ParticleManager {
   }
 
   spawnFloorScar(x, y, type = "CRACK", angle = -Math.PI / 2) {
-    if (this.floorScars.length >= MAX_SCARS) {
-      this.floorScars.shift();
-    }
-
     const scar = {
       x,
       y,
@@ -174,7 +171,13 @@ export class ParticleManager {
       }
     }
 
-    this.floorScars.push(scar);
+    if (this.floorScars.length < MAX_SCARS) {
+      this.floorScars.push(scar);
+      if (this.floorScars.length === MAX_SCARS) this.floorScarWrite = 0;
+    } else {
+      this.floorScars[this.floorScarWrite] = scar;
+      this.floorScarWrite = (this.floorScarWrite + 1) % MAX_SCARS;
+    }
     return scar;
   }
 
@@ -438,6 +441,7 @@ export class ParticleManager {
 
   clearScars() {
     this.floorScars.length = 0;
+    this.floorScarWrite = 0;
   }
 
   clear() {
