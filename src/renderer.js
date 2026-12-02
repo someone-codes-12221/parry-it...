@@ -47,6 +47,13 @@ export function initRenderer(targetCanvas, engineCamera) {
   }
 
   camera = engineCamera;
+
+  const bounds = canvas.getBoundingClientRect();
+  resizeRenderer(
+    bounds.width || window.innerWidth,
+    bounds.height || window.innerHeight,
+    window.devicePixelRatio || 1
+  );
 }
 
 export function resizeRenderer(width, height, pixelRatio) {
@@ -58,6 +65,7 @@ export function resizeRenderer(width, height, pixelRatio) {
 
   centerX = logicalWidth * 0.5;
   centerY = logicalHeight * 0.5;
+  updateViewScale();
 }
 
 function updateViewScale() {
