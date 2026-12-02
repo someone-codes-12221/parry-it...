@@ -69,6 +69,7 @@ export class ParticleManager {
       color,
       life: CALLOUT_LIFETIME,
       maxLife: CALLOUT_LIFETIME,
+      age: 0,
       drift: 36
     });
   }
@@ -81,7 +82,7 @@ export class ParticleManager {
       angle,
       life: 0.19,
       maxLife: 0.19,
-      length: 430
+      length: 1400
     });
   }
 
@@ -103,7 +104,7 @@ export class ParticleManager {
         particle.x += particle.vx * dt;
         particle.y += particle.vy * dt;
       } else if (particle.type === "CALLOUT") {
-        particle.drift = Math.max(0, particle.drift - 4 * dt);
+        particle.age += dt;
       } else if (particle.type === "FLOOR_RING") {
         const progress = 1 - particle.life / particle.maxLife;
         particle.currentRadius =
@@ -111,7 +112,15 @@ export class ParticleManager {
       }
     }
 
-    this.items = this.items.filter((particle) => particle.life > 0);
+    // Compact in place to avoid allocating a fresh array every animation frame.
+    let writeIndex = 0;
+    for (let readIndex = 0; readIndex < this.items.length; readIndex += 1) {
+      const particle = this.items[readIndex];
+      if (particle.life <= 0) continue;
+      this.items[writeIndex] = particle;
+      writeIndex += 1;
+    }
+    this.items.length = writeIndex;
   }
 
   queueRender() {
@@ -151,7 +160,7 @@ export class ParticleManager {
         queueEntity({
           x: particle.x,
           y: particle.y,
-          wz: particle.drift + progress * 12,
+          wz: progress * particle.drift,
           shadow: false,
           draw: (ctx, screenPos, scale) => {
             ctx.save();
