@@ -296,7 +296,7 @@ export class Player {
         step,
         ...configs[step],
         // Alternating offsets make the second cut sweep the opposite side.
-        angle: aimAngle + (step === 1 ? -0.10 : step === 2 ? 0.04 : 0.10)
+        angle: aimAngle + (step === 1 ? -0.28 : step === 2 ? 0.04 : 0.28)
       };
       this.comboStep = step === 2 ? 0 : step + 1;
       this.comboResetTimer = 0.45;
