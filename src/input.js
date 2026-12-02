@@ -2,13 +2,15 @@ const MAX_RADIUS = 60;
 const DEADZONE_RATIO = 0.12;
 const INPUT_BUFFER_SECONDS = 0.10;
 const EDGE_GUARD = 20;
-const BUTTON_EDGE = 28;
+const BUTTON_SAFE_MARGIN = 28;
+const BUTTON_GAP = 14;
 
 let canvas = null;
 let logicalWidth = window.innerWidth;
 let logicalHeight = window.innerHeight;
 
 let joystickPointerId = null;
+let attackPointerId = null;
 let parryPointerId = null;
 let dodgePointerId = null;
 
@@ -16,29 +18,37 @@ let joystickOrigin = { x: 0, y: 0 };
 let joystickKnob = { x: 0, y: 0 };
 let joystickVector = { x: 0, y: 0, magnitude: 0 };
 
+let attackBufferTimer = 0;
 let parryBufferTimer = 0;
 let dodgeBufferTimer = 0;
+let attackPressed = false;
 let parryPressed = false;
 let dodgePressed = false;
 
 const keysDown = new Set();
 
 export function getHudLayout(width = logicalWidth, height = logicalHeight) {
-  const parry = {
-    x: width - BUTTON_EDGE - 42,
-    y: height - BUTTON_EDGE - 42,
+  const attack = {
+    x: width - BUTTON_SAFE_MARGIN - 42,
+    y: height - BUTTON_SAFE_MARGIN - 42,
     radius: 42
   };
-
+  const parry = {
+    x: attack.x - (attack.radius + 32 + BUTTON_GAP),
+    y: attack.y,
+    radius: 32
+  };
   const dodge = {
-    x: parry.x - 40,
-    y: parry.y - 100,
-    radius: 34
+    x: attack.x,
+    y: attack.y - (attack.radius + 32 + BUTTON_GAP),
+    radius: 32
   };
 
+  // Slightly smaller hit circles keep the three visible rings clearly separated.
   return {
-    parry: { ...parry, hitRadius: parry.radius * 1.25 },
-    dodge: { ...dodge, hitRadius: dodge.radius * 1.25 }
+    attack: { ...attack, hitRadius: 38 },
+    parry: { ...parry, hitRadius: 29 },
+    dodge: { ...dodge, hitRadius: 29 }
   };
 }
 
@@ -67,7 +77,7 @@ function capturePointer(event) {
   try {
     canvas.setPointerCapture?.(event.pointerId);
   } catch {
-    // Pointer capture can fail when the browser has already cancelled a pointer.
+    // Pointer capture can fail after the browser has cancelled a pointer.
   }
 }
 
@@ -85,10 +95,7 @@ function updateJoystick(point) {
   const rawMagnitude = clampedDistance / MAX_RADIUS;
   let magnitude = 0;
   if (rawMagnitude > DEADZONE_RATIO) {
-    magnitude = Math.min(
-      1,
-      (rawMagnitude - DEADZONE_RATIO) / (1 - DEADZONE_RATIO)
-    );
+    magnitude = Math.min(1, (rawMagnitude - DEADZONE_RATIO) / (1 - DEADZONE_RATIO));
   }
 
   joystickVector = {
@@ -99,12 +106,12 @@ function updateJoystick(point) {
 }
 
 function refreshPressedStates() {
+  attackPressed = attackPointerId !== null || keysDown.has("KeyJ");
   parryPressed = parryPointerId !== null ||
-    keysDown.has("KeyJ") ||
-    keysDown.has("Space");
-
-  dodgePressed = dodgePointerId !== null ||
     keysDown.has("KeyK") ||
+    keysDown.has("Space");
+  dodgePressed = dodgePointerId !== null ||
+    keysDown.has("KeyL") ||
     keysDown.has("ShiftLeft") ||
     keysDown.has("ShiftRight");
 }
@@ -116,7 +123,17 @@ function onPointerDown(event) {
   const point = pointFromEvent(event);
   const layout = getHudLayout();
 
-  // Button hit areas are tested before the joystick so the controls never overlap.
+  // Test the right-thumb action arc before allowing a left-side joystick press.
+  if (withinButton(point, layout.attack)) {
+    if (attackPointerId === null) {
+      attackPointerId = event.pointerId;
+      attackBufferTimer = INPUT_BUFFER_SECONDS;
+      refreshPressedStates();
+      capturePointer(event);
+    }
+    return;
+  }
+
   if (withinButton(point, layout.parry)) {
     if (parryPointerId === null) {
       parryPointerId = event.pointerId;
@@ -164,20 +181,15 @@ function onPointerUp(event) {
     joystickOrigin = { x: 0, y: 0 };
     joystickKnob = { x: 0, y: 0 };
   }
-
-  if (event.pointerId === parryPointerId) {
-    parryPointerId = null;
-  }
-
-  if (event.pointerId === dodgePointerId) {
-    dodgePointerId = null;
-  }
-
+  if (event.pointerId === attackPointerId) attackPointerId = null;
+  if (event.pointerId === parryPointerId) parryPointerId = null;
+  if (event.pointerId === dodgePointerId) dodgePointerId = null;
   refreshPressedStates();
 }
 
 function resetAllControls() {
   joystickPointerId = null;
+  attackPointerId = null;
   parryPointerId = null;
   dodgePointerId = null;
 
@@ -185,6 +197,7 @@ function resetAllControls() {
   joystickKnob = { x: 0, y: 0 };
   joystickVector = { x: 0, y: 0, magnitude: 0 };
 
+  attackBufferTimer = 0;
   parryBufferTimer = 0;
   dodgeBufferTimer = 0;
   keysDown.clear();
@@ -194,7 +207,7 @@ function resetAllControls() {
 const CONTROL_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD",
   "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
-  "KeyJ", "Space", "KeyK", "ShiftLeft", "ShiftRight"
+  "KeyJ", "KeyK", "Space", "KeyL", "ShiftLeft", "ShiftRight"
 ]);
 
 function onKeyDown(event) {
@@ -205,12 +218,12 @@ function onKeyDown(event) {
   keysDown.add(event.code);
 
   if (!wasDown) {
-    if (event.code === "KeyJ" || event.code === "Space") {
+    if (event.code === "KeyJ") attackBufferTimer = INPUT_BUFFER_SECONDS;
+    if (event.code === "KeyK" || event.code === "Space") {
       parryBufferTimer = INPUT_BUFFER_SECONDS;
     }
-
     if (
-      event.code === "KeyK" ||
+      event.code === "KeyL" ||
       event.code === "ShiftLeft" ||
       event.code === "ShiftRight"
     ) {
@@ -246,29 +259,24 @@ export function initInput(targetCanvas) {
   return getInputState();
 }
 
-export function updateInput() {
+function currentMovement() {
   const keyboardX =
     Number(keysDown.has("KeyD") || keysDown.has("ArrowRight")) -
     Number(keysDown.has("KeyA") || keysDown.has("ArrowLeft"));
   const keyboardY =
     Number(keysDown.has("KeyS") || keysDown.has("ArrowDown")) -
     Number(keysDown.has("KeyW") || keysDown.has("ArrowUp"));
-
   const keyboardLength = Math.hypot(keyboardX, keyboardY);
   const keyboardMovement = keyboardLength > 0
-    ? {
-        x: keyboardX / keyboardLength,
-        y: keyboardY / keyboardLength,
-        magnitude: 1
-      }
+    ? { x: keyboardX / keyboardLength, y: keyboardY / keyboardLength, magnitude: 1 }
     : { x: 0, y: 0, magnitude: 0 };
 
-  const movement = joystickVector.magnitude > 0
-    ? { ...joystickVector }
-    : keyboardMovement;
+  return joystickVector.magnitude > 0 ? { ...joystickVector } : keyboardMovement;
+}
 
+function inputSnapshot() {
   return {
-    movement,
+    movement: currentMovement(),
     joystick: {
       active: joystickPointerId !== null,
       originX: joystickOrigin.x,
@@ -276,45 +284,31 @@ export function updateInput() {
       knobX: joystickKnob.x,
       knobY: joystickKnob.y
     },
+    attackPressed,
     parryPressed,
     dodgePressed
   };
 }
 
+export function updateInput() {
+  return inputSnapshot();
+}
+
 export function advanceInputBuffers(rawDt = 0) {
   const dt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
+  attackBufferTimer = Math.max(0, attackBufferTimer - dt);
   parryBufferTimer = Math.max(0, parryBufferTimer - dt);
   dodgeBufferTimer = Math.max(0, dodgeBufferTimer - dt);
 }
 
 export function getInputState() {
-  const movement = joystickVector.magnitude > 0
-    ? { ...joystickVector }
-    : (() => {
-        const x =
-          Number(keysDown.has("KeyD") || keysDown.has("ArrowRight")) -
-          Number(keysDown.has("KeyA") || keysDown.has("ArrowLeft"));
-        const y =
-          Number(keysDown.has("KeyS") || keysDown.has("ArrowDown")) -
-          Number(keysDown.has("KeyW") || keysDown.has("ArrowUp"));
-        const length = Math.hypot(x, y);
-        return length > 0
-          ? { x: x / length, y: y / length, magnitude: 1 }
-          : { x: 0, y: 0, magnitude: 0 };
-      })();
+  return inputSnapshot();
+}
 
-  return {
-    movement,
-    joystick: {
-      active: joystickPointerId !== null,
-      originX: joystickOrigin.x,
-      originY: joystickOrigin.y,
-      knobX: joystickKnob.x,
-      knobY: joystickKnob.y
-    },
-    parryPressed,
-    dodgePressed
-  };
+export function consumeAttack() {
+  if (attackBufferTimer <= 0) return false;
+  attackBufferTimer = 0;
+  return true;
 }
 
 export function consumeParry() {
