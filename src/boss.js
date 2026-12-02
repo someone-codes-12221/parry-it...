@@ -740,8 +740,10 @@ export class Boss {
 
         this.stateTimer = Math.max(0, this.stateTimer - simDt);
         if (this.stateTimer <= 0) {
-          if (this.currentPattern === "FLURRY") {
-            // The final delayed beat also receives an active movement window.
+          if (this.currentPattern === "FLURRY" && this.comboStep <= 2) {
+            // Step 2 is the third and final beat; mark it so the following
+            // recovery ends the pattern instead of looping the flurry.
+            if (this.comboStep === 2) this.comboStep = 3;
             particles.spawnSlashRibbon(
               this.x,
               this.y,
