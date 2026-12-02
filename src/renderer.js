@@ -621,8 +621,9 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
     ctx.stroke();
   }
 
+  drawHudButton(layout.attack, "ATTACK", Boolean(inputState.attackPressed), true);
+  drawHudButton(layout.parry, "PARRY", Boolean(inputState.parryPressed), false);
   drawHudButton(layout.dodge, "DODGE", Boolean(inputState.dodgePressed), false);
-  drawHudButton(layout.parry, "PARRY", Boolean(inputState.parryPressed), true);
 
   // Player HP: three diamond pips beneath the debug line.
   if (player) {
@@ -646,11 +647,11 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
   // Boss name, segmented HP, and posture meter.
   if (boss) {
     const center = logicalWidth * 0.5;
-    const barWidth = Math.min(240, logicalWidth * 0.55);
+    const barWidth = Math.min(280, logicalWidth * 0.62);
     const barHeight = 7;
     const barX = center - barWidth * 0.5;
-    const hpY = 43;
-    const postureY = 66;
+    const hpY = 41;
+    const postureY = 69;
     const postureRatio = Math.max(0, Math.min(1, boss.posture / boss.maxPosture));
     const broken = boss.state === "STAGGERED";
     const pulse = 0.5 + Math.sin(now * 0.012) * 0.5;
@@ -661,21 +662,24 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
     ctx.fillStyle = "#e6e6ef";
     ctx.fillText("T H E   E X E C U T I O N E R", center, 30);
 
-    const segmentGap = 4;
-    const segmentWidth = Math.min(52, (barWidth - segmentGap * (boss.maxHp - 1)) / boss.maxHp);
-    const totalHpWidth = segmentWidth * boss.maxHp + segmentGap * (boss.maxHp - 1);
-    const hpStart = center - totalHpWidth * 0.5;
+    const hpRatio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)));
+    const displayRatio = Math.max(
+      hpRatio,
+      Math.min(1, (boss.displayHp ?? boss.hp) / Math.max(1, boss.maxHp))
+    );
 
-    for (let index = 0; index < boss.maxHp; index += 1) {
-      const x = hpStart + index * (segmentWidth + segmentGap);
-      ctx.fillStyle = index < boss.hp
-        ? (boss.phase >= 2 ? "#ff3154" : "#f3f3f8")
-        : "#30232b";
-      ctx.fillRect(x, hpY, segmentWidth, 5);
-      ctx.strokeStyle = index < boss.hp ? "#ff7187" : "#62404a";
-      ctx.lineWidth = 0.7;
-      ctx.strokeRect(x, hpY, segmentWidth, 5);
-    }
+    // A white trailing layer holds the old value briefly, then follows the red HP.
+    ctx.fillStyle = "#1d151b";
+    ctx.fillRect(barX, hpY, barWidth, 8);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(barX, hpY, barWidth * displayRatio, 8);
+    ctx.fillStyle = "#e62242";
+    ctx.fillRect(barX, hpY, barWidth * hpRatio, 8);
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(barX, hpY, barWidth * hpRatio, 1.1);
+    ctx.strokeStyle = "rgba(255,255,255,0.24)";
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(barX, hpY, barWidth, 8);
 
     ctx.font = '700 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillStyle = broken ? "#fff5cc" : "#8a8997";
