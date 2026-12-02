@@ -51,6 +51,7 @@ export function onEnemyKilled(enemy, killedPlayer, details = {}) {
   engine.camera.addTrauma(0.32);
 
   particles.shatter(enemy.x, enemy.y, 8 + Math.floor(Math.random() * 3));
+  if (details.flank) particles.sparkBurst(enemy.x, enemy.y, "gold", 12);
   particles.pulseRing(enemy.x, enemy.y, details.flank ? "gold" : "cyan", details.flank ? 54 : 43);
 
   if (details.flank) {
