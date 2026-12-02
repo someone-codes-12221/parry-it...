@@ -272,8 +272,10 @@ export class Boss {
     this.x = 0;
     this.y = -90;
     this.radius = 28;
-    this.hp = 4;
-    this.maxHp = 4;
+    this.hp = 1000;
+    this.maxHp = 1000;
+    this.displayHp = 1000;
+    this.displayHpDelay = 0;
     this.posture = 0;
     this.maxPosture = 100;
     this.phase = 1;
@@ -300,8 +302,10 @@ export class Boss {
     this.x = 0;
     this.y = -90;
     this.radius = 28;
-    this.hp = 4;
-    this.maxHp = 4;
+    this.hp = 1000;
+    this.maxHp = 1000;
+    this.displayHp = 1000;
+    this.displayHpDelay = 0;
     this.posture = 0;
     this.maxPosture = 100;
     this.phase = 1;
@@ -599,7 +603,9 @@ export class Boss {
   takeDamage(amount, player, engine, combat, projectiles) {
     if (this.state === "DEFEATED") return;
 
+    const previousHp = this.hp;
     this.hp = clamp(this.hp - amount, 0, this.maxHp);
+    if (this.hp < previousHp) this.displayHpDelay = 0.25;
     if (this.hp <= 0) {
       this.currentPattern = null;
       this.volleyWait = false;
@@ -617,7 +623,7 @@ export class Boss {
       return;
     }
 
-    if (this.phase === 1 && this.hp <= 2) {
+    if (this.phase === 1 && this.hp <= 500) {
       this._beginPhaseTransition(player, engine, combat, projectiles);
     }
   }
@@ -627,7 +633,7 @@ export class Boss {
 
     this.posture = 0;
     this.stateTimer = 0;
-    this.takeDamage(1, player, engine, combat, projectiles);
+    this.takeDamage(250, player, engine, combat, projectiles);
 
     if (this.state !== "DEFEATED" && this.state !== "PHASE_TRANSITION") {
       this.setState("IDLE_STALK", 0.48);
@@ -637,9 +643,18 @@ export class Boss {
 
   update(dt, player, combat, projectiles, engine, pillars) {
     const simDt = Math.max(0, Number.isFinite(dt) ? dt : 0);
+    if (simDt > 0) {
+      if (this.displayHpDelay > 0) {
+        this.displayHpDelay = Math.max(0, this.displayHpDelay - simDt);
+      } else {
+        const follow = 1 - Math.exp(-5.2 * simDt);
+        this.displayHp += (this.hp - this.displayHp) * follow;
+        if (Math.abs(this.displayHp - this.hp) < 0.1) this.displayHp = this.hp;
+      }
+    }
     if (simDt <= 0 || this.state === "DEFEATED") return;
 
-    if (this.phase === 1 && this.hp <= 2 && this.state !== "PHASE_TRANSITION") {
+    if (this.phase === 1 && this.hp <= 500 && this.state !== "PHASE_TRANSITION") {
       this._beginPhaseTransition(player, engine, combat, projectiles);
       return;
     }
@@ -703,11 +718,11 @@ export class Boss {
         if (this.stateTimer <= 0) {
           if (this.currentPattern === "FLURRY" && this.comboStep < 2) {
             this.comboStep += 1;
-            const delay = (this.comboStep === 1 ? 0.48 : 0.22) * this._timerScale();
+            const delay = (this.comboStep === 1 ? 0.48 : (this.phase >= 2 ? 0.22 : 0.30)) * this._timerScale();
             this.lungeDirection = normalize(player.x - this.x, player.y - this.y);
             this._startFlurryBeat(player, combat, delay, "RECOVERY");
           } else {
-            this.setState("RECOVERY", 0.48 * this._timerScale());
+            this.setState("RECOVERY", 0.48 * this._timerScale() + 0.40);
           }
         }
         break;
@@ -725,8 +740,8 @@ export class Boss {
 
         this.stateTimer = Math.max(0, this.stateTimer - simDt);
         if (this.stateTimer <= 0) {
-          if (this.currentPattern === "FLURRY" && this.comboStep < 2) {
-            // Hits two and three begin immediately after their broken-beat pauses.
+          if (this.currentPattern === "FLURRY") {
+            // The final delayed beat also receives an active movement window.
             particles.spawnSlashRibbon(
               this.x,
               this.y,
