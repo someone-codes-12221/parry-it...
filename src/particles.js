@@ -215,6 +215,36 @@ export class ParticleManager {
     });
   }
 
+  spawnKatanaImpact(x, y, angle = 0, color = "#ffffff", heavy = false) {
+    this._push({
+      type: "SLASH_RIBBON",
+      x,
+      y,
+      angle: angle + Math.PI * 0.5,
+      color,
+      edgeColor: heavy ? "#fff0b8" : "#ffffff",
+      life: heavy ? 0.24 : 0.19,
+      maxLife: heavy ? 0.24 : 0.19,
+      length: heavy ? 204 : 148,
+      width: heavy ? 19 : 12,
+      curve: heavy ? 30 : 19
+    });
+    this.spawnSparks(
+      x,
+      y,
+      heavy ? 18 : 11,
+      heavy ? ["#ffffff", "#fff0b8", "#ffd56a"] : ["#ffffff", "#eaf5ff", color],
+      angle
+    );
+    this.spawnFloorRing(x, y, {
+      radius: 5,
+      maxRadius: heavy ? 92 : 62,
+      life: heavy ? 0.34 : 0.26,
+      color: heavy ? "#fff0b8" : color,
+      lineWidth: heavy ? 2.8 : 1.8
+    });
+  }
+
   update(simDt, rawDt = simDt, lightsOut = false) {
     const worldDt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
     const realDt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
