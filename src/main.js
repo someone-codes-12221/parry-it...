@@ -262,7 +262,7 @@ function frame(now) {
     if (finisherTriggered) simDt = 0;
     engine.simDt = simDt;
 
-    player.update(simDt, inputState, PILLARS);
+    player.update(simDt, inputState, PILLARS, boss);
     combat.update(simDt, player, boss, engine);
     boss.update(simDt, player, combat, projectiles, engine, PILLARS);
     projectiles.update(simDt, player, boss, engine, combat, inputState);
@@ -348,7 +348,7 @@ function frame(now) {
   }
 
   if (gameState === "PLAYING") {
-    drawDebugReadout(fps, player.state + " | PARRY: " + player.parryState);
+    drawDebugReadout(fps, player.state + " | PARRY: " + player.parryState + " | COMBO: " + player.comboStep);
     drawHud(inputState, player, boss, now);
   }
   requestAnimationFrame(frame);
