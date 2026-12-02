@@ -228,6 +228,39 @@ export class AudioEngine {
     this._oscillator("sine", 880, 110, 0.24, 0.055, { attack: 0.002 });
   }
 
+  playSlash(comboStep = 0) {
+    const step = Math.max(0, Math.min(2, Math.floor(comboStep)));
+    const highStart = [920, 1120, 1380][step];
+    const highEnd = [540, 660, 820][step];
+    this._noise(0.105 + step * 0.012, {
+      type: "bandpass",
+      startFrequency: 3600 + step * 450,
+      endFrequency: 1450 + step * 220,
+      Q: 1.8,
+      peak: 0.072,
+      attack: 0.001
+    });
+    this._oscillator("sine", highStart, highEnd, 0.13 + step * 0.012, 0.052, {
+      attack: 0.002,
+      filter: { type: "highpass", frequency: 520 }
+    });
+  }
+
+  playHitConfirm() {
+    this._noise(0.045, {
+      type: "highpass",
+      startFrequency: 5200,
+      endFrequency: 2100,
+      Q: 1.25,
+      peak: 0.085,
+      attack: 0.001
+    });
+    this._oscillator("triangle", 260, 118, 0.075, 0.065, {
+      attack: 0.001,
+      filter: { type: "lowpass", frequency: 1200 }
+    });
+  }
+
   playDodge() {
     this._noise(0.12, {
       type: "bandpass",
