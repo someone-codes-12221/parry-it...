@@ -22,8 +22,9 @@ function drawBoss(ctx, screenPos, scale, boss) {
   const activeAttack = boss.state === "ATTACK_ACTIVE";
   const staggered = boss.state === "STAGGERED";
   const phaseTwo = boss.phase >= 2;
-  const bladeColor = phaseTwo ? "#ff3457" : "#f4f3ff";
-  const glowColor = phaseTwo ? "#ff1745" : "#ffffff";
+  const crimsonWindup = activeWindup && boss.currentPattern === "CLEAVE";
+  const bladeColor = phaseTwo || crimsonWindup ? "#ff3457" : "#f4f3ff";
+  const glowColor = phaseTwo || crimsonWindup ? "#ff1745" : "#ffffff";
   const pulse = 0.5 + Math.sin(performance.now() * 0.012) * 0.5;
   const facing = screenAngle(boss.facingAngle);
 
