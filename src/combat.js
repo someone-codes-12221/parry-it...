@@ -78,7 +78,7 @@ function drawAttackTelegraph(ctx, screenPos, scale, attack) {
   }
 
   if (isActive) {
-    ctx.globalAlpha = 0.13;
+    ctx.globalAlpha = 0.58;
     ctx.fillStyle = color;
     ctx.beginPath();
     if (attack.shape === "ARC") {
