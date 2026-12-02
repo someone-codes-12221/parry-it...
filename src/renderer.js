@@ -628,7 +628,7 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
   // Player HP: three diamond pips beneath the debug line.
   if (player) {
     for (let index = 0; index < player.maxHp; index += 1) {
-      const x = 19 + index * 18;
+      const x = 15 + index * 11;
       const y = 48;
       ctx.save();
       ctx.translate(x, y);
