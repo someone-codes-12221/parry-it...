@@ -351,6 +351,15 @@ export class Player {
 
     this.x = target.x + directionX * (this.radius + (target.radius ?? 24) + 14);
     this.y = target.y + directionY * (this.radius + (target.radius ?? 24) + 14);
+
+    const arenaLimit = ARENA_RADIUS - this.radius;
+    const distanceFromCenter = Math.hypot(this.x, this.y);
+    if (distanceFromCenter > arenaLimit) {
+      const clampRatio = arenaLimit / distanceFromCenter;
+      this.x *= clampRatio;
+      this.y *= clampRatio;
+    }
+
     this.facingAngle = Math.atan2(directionY, directionX);
     this.isInvulnerable = false;
     this.isParrying = false;
