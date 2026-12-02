@@ -142,7 +142,7 @@ export class ProjectileManager {
     orb.active = false;
 
     boss.addPosture(65, combat);
-    boss.takeDamage(1, player, engine, combat);
+    boss.takeDamage(1, player, engine, combat, this);
 
     engine.hitstopTimer = 0.10;
     engine.impactFlashFrames = 4;
