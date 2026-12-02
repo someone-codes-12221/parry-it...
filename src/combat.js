@@ -264,9 +264,9 @@ export class CombatManager {
     return true;
   }
 
-  _resolveKatana(player, boss, engine) {
+  _resolveKatana(player, boss, engine, projectiles) {
     const swing = player.attackData;
-    if (!swing || swing.hitResolved || boss.state === "DEFEATED") return;
+    if (!swing || swing.hitResolved || swing.elapsed > swing.duration || boss.state === "DEFEATED") return;
 
     const dx = boss.x - player.x;
     const dy = boss.y - player.y;
@@ -278,7 +278,7 @@ export class CombatManager {
 
     swing.hitResolved = true;
     boss.addPosture(swing.posture, this);
-    boss.takeDamage(swing.damage, player, engine, this, null);
+    boss.takeDamage(swing.damage, player, engine, this, projectiles);
 
     particles.spawnKatanaImpact(
       boss.x,
@@ -301,11 +301,11 @@ export class CombatManager {
     }
   }
 
-  update(simDt, player, boss, engine) {
+  update(simDt, player, boss, engine, projectiles = null) {
     const dt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
     if (dt <= 0) return;
 
-    this._resolveKatana(player, boss, engine);
+    this._resolveKatana(player, boss, engine, projectiles);
 
     for (const attack of this.attacks) {
       if (attack.hitResolved && !attack.visualOnly) {
