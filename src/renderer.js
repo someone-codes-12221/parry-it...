@@ -337,9 +337,13 @@ function drawFloorLights() {
   for (const light of floorLightQueue) {
     const position = worldToScreen(light.x, light.y);
     const radius = Math.max(1, (light.radius ?? 54) * zoomScale);
-    const gradient = ctx.createRadialGradient(position.x, position.y, 0, position.x, position.y, radius);
     const color = light.color ?? "#fff0b8";
     const alpha = Math.max(0, Math.min(1, light.alpha ?? 0.24));
+
+    ctx.save();
+    ctx.translate(position.x, position.y);
+    ctx.scale(1, ISO_SCALE_Y);
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
     gradient.addColorStop(0, color === "#ff2a4b"
       ? "rgba(255, 42, 75, " + alpha + ")"
       : "rgba(255, 246, 205, " + alpha + ")");
@@ -347,10 +351,6 @@ function drawFloorLights() {
       ? "rgba(255, 42, 75, " + (alpha * 0.34) + ")"
       : "rgba(255, 228, 160, " + (alpha * 0.34) + ")");
     gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
-
-    ctx.save();
-    ctx.translate(position.x, position.y);
-    ctx.scale(1, ISO_SCALE_Y);
     ctx.fillStyle = gradient;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
