@@ -1,6 +1,7 @@
 import { consumeParry } from "./input.js";
 import { ISO_SCALE_Y, queueFloorEffect } from "./renderer.js";
 import { particles } from "./particles.js";
+import { audio } from "./audio.js";
 
 const PARRY_HITSTOP = 0.065;
 const FINISHER_HITSTOP = 0.12;
@@ -149,6 +150,14 @@ export class CombatManager {
     const direction = Math.atan2(attack.source.y - player.y, attack.source.x - player.x);
     player.onParrySuccess();
 
+    if (engine.stats) engine.stats.perfectParries += 1;
+    const now = engine.stats?.elapsedTime ?? 0;
+    engine.parryStreak = now - (engine.lastParryAt ?? -Infinity) <= 1.4
+      ? (engine.parryStreak ?? 0) + 1
+      : 1;
+    engine.lastParryAt = now;
+    audio.playParry(engine.parryStreak);
+
     engine.hitstopTimer = PARRY_HITSTOP;
     engine.impactFlashFrames = 3;
     engine.camera.addTrauma(0.45);
@@ -174,6 +183,8 @@ export class CombatManager {
   _playerHit(attack, player, engine) {
     attack.hitResolved = true;
     player.hp = Math.max(0, player.hp - 1);
+    if (engine.stats) engine.stats.damageTaken += 1;
+    audio.playPlayerHit();
     player.hurtInvulnTimer = 0.85;
 
     let awayX = player.x - attack.x;
@@ -221,6 +232,7 @@ export class CombatManager {
     ) - Math.PI * 0.5;
 
     player.dashSnapThrough(boss);
+    audio.playFinisher();
     boss.takeFinisherHit(player, engine, this, projectiles);
 
     engine.hitstopTimer = FINISHER_HITSTOP;
