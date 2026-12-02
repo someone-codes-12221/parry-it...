@@ -70,6 +70,10 @@ export class Player {
     this.radius = 16;
     this.facingAngle = -Math.PI / 2;
 
+    this.hp = 3;
+    this.maxHp = 3;
+    this.hurtInvulnTimer = 0;
+
     this.state = "IDLE";
     this.stateTimer = 0;
     this.dodgeCooldown = 0;
@@ -216,6 +220,8 @@ export class Player {
       return;
     }
 
+    this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
+
     const movement = input?.movement ?? { x: 0, y: 0, magnitude: 0 };
     const moving = movement.magnitude > 0.01;
 
@@ -334,6 +340,23 @@ export class Player {
     if (this.state !== "DODGE") this.isInvulnerable = false;
   }
 
+  dashSnapThrough(target) {
+    if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return;
+
+    let directionX = target.x - this.x;
+    let directionY = target.y - this.y;
+    const length = Math.hypot(directionX, directionY) || 1;
+    directionX /= length;
+    directionY /= length;
+
+    this.x = target.x + directionX * (this.radius + (target.radius ?? 24) + 14);
+    this.y = target.y + directionY * (this.radius + (target.radius ?? 24) + 14);
+    this.facingAngle = Math.atan2(directionY, directionX);
+    this.isInvulnerable = false;
+    this.isParrying = false;
+    this.setState("IDLE");
+  }
+
   onParrySuccess() {
     if (this.state !== "PARRY_ACTIVE" && this.state !== "PARRY_RECOVERY") {
       return false;
@@ -362,6 +385,13 @@ export class Player {
     ctx.save();
     ctx.translate(screenPos.x, screenPos.y);
     ctx.globalAlpha *= recovery ? 0.58 : alpha;
+
+    if (
+      this.hurtInvulnTimer > 0 &&
+      Math.floor((0.85 - this.hurtInvulnTimer) * 22) % 2 === 0
+    ) {
+      ctx.globalAlpha *= 0.48;
+    }
 
     if (this.state === "PARRY_ACTIVE") {
       ctx.beginPath();
