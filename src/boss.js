@@ -180,7 +180,7 @@ export class Boss {
     this.facingAngle = Math.PI / 2;
 
     this.state = "IDLE_STALK";
-    this.stateTimer = 0.42;
+    this.stateTimer = 0.78;
     this.currentPattern = null;
     this.comboStep = 0;
     this.volleyWait = false;
