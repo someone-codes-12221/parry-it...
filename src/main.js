@@ -263,7 +263,7 @@ function frame(now) {
     engine.simDt = simDt;
 
     player.update(simDt, inputState, PILLARS, boss);
-    combat.update(simDt, player, boss, engine);
+    combat.update(simDt, player, boss, engine, projectiles);
     boss.update(simDt, player, combat, projectiles, engine, PILLARS);
     projectiles.update(simDt, player, boss, engine, combat, inputState);
     if (player.hp < hpBeforeFrame) engine.damageFlashFrames = 2;
