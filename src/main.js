@@ -98,7 +98,11 @@ function frame(now) {
   const inputState = updateInput();
 
   // Finisher input is offered first, before the player's ordinary parry action.
-  combat.tryFinisher(player, engine);
+  // Freeze the rest of this frame after the snap so normal movement cannot offset it.
+  const finisherTriggered = combat.tryFinisher(player, engine);
+  if (finisherTriggered) simDt = 0;
+  engine.simDt = simDt;
+
   player.update(simDt, inputState, PILLARS);
   combat.update(simDt, player, engine);
   particles.update(simDt, rawDt);
