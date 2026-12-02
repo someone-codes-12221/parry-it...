@@ -19,6 +19,7 @@ let centerY = 0;
 let camera = { x: 0, y: 0, shakeX: 0, shakeY: 0 };
 
 const renderQueue = [];
+const floorEffectQueue = [];
 let queueOrder = 0;
 
 export const PILLARS = [
@@ -103,6 +104,19 @@ export function queueEntity(entity) {
   }
 
   renderQueue.push({ ...entity, _queueOrder: queueOrder++ });
+}
+
+export function queueFloorEffect(effect) {
+  if (
+    !effect ||
+    !Number.isFinite(effect.x) ||
+    !Number.isFinite(effect.y) ||
+    typeof effect.draw !== "function"
+  ) {
+    return;
+  }
+
+  floorEffectQueue.push(effect);
 }
 
 function drawArenaFloor() {
@@ -244,6 +258,12 @@ function drawGroundPass(entities) {
   for (const entity of entities) {
     drawGroundShadow(entity);
   }
+
+  // Floor telegraphs and expanding ground rings sit above shadows but below bodies.
+  const effects = floorEffectQueue.splice(0);
+  for (const effect of effects) {
+    effect.draw(ctx, worldToScreen(effect.x, effect.y), viewScale);
+  }
 }
 
 function drawEntityPass(entities) {
@@ -258,12 +278,12 @@ function drawEntityPass(entities) {
   });
 
   for (const entity of entities) {
-    const screenPos = worldToScreen(entity.x, entity.y, 0);
+    const screenPos = worldToScreen(entity.x, entity.y, entity.wz ?? 0);
     entity.draw(ctx, screenPos, viewScale);
   }
 }
 
-export function renderFrame() {
+export function renderFrame(impactFlashFrames = 0) {
   if (!ctx) return;
 
   updateViewScale();
@@ -290,6 +310,16 @@ export function renderFrame() {
 
   // Pass 3: upright bodies are drawn back-to-front using world Y, then X.
   drawEntityPass(entities);
+
+  // Manga ink inversion belongs between the world and the screen-space HUD.
+  if (impactFlashFrames > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = "difference";
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+    ctx.restore();
+  }
 }
 
 export function drawImpactFlash() {
@@ -348,7 +378,7 @@ function drawHudButton(button, label, pressed, primary) {
   ctx.restore();
 }
 
-export function drawHud(inputState = {}) {
+export function drawHud(inputState = {}, player = null, target = null, now = 0) {
   if (!ctx) return;
 
   const layout = getHudLayout(logicalWidth, logicalHeight);
@@ -383,6 +413,62 @@ export function drawHud(inputState = {}) {
 
   drawHudButton(layout.dodge, "DODGE", Boolean(inputState.dodgePressed), false);
   drawHudButton(layout.parry, "PARRY", Boolean(inputState.parryPressed), true);
+
+  // Player HP: three diamond pips beneath the debug line.
+  if (player) {
+    for (let index = 0; index < player.maxHp; index += 1) {
+      const x = 19 + index * 18;
+      const y = 48;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI * 0.25);
+      ctx.beginPath();
+      ctx.rect(-4.5, -4.5, 9, 9);
+      ctx.fillStyle = index < player.hp ? "#f1f1f5" : "#333340";
+      ctx.fill();
+      ctx.strokeStyle = index < player.hp ? "#ffffff" : "#555563";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Target posture: a compact top-center meter.
+  if (target) {
+    const barWidth = Math.min(240, logicalWidth * 0.55);
+    const barHeight = 8;
+    const barX = (logicalWidth - barWidth) * 0.5;
+    const barY = 34;
+    const ratio = Math.max(0, Math.min(1, target.posture / target.maxPosture));
+    const broken = ratio >= 1;
+    const pulse = 0.5 + Math.sin(now * 0.012) * 0.5;
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = broken ? "#fff5cc" : "#888896";
+    ctx.fillText(
+      broken ? "STAGGERED — PARRY TO EXECUTE" : "TOTEM POSTURE",
+      logicalWidth * 0.5,
+      21
+    );
+
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barWidth, barHeight, 4);
+    ctx.fillStyle = "#1c1c24";
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barWidth, barHeight, 4);
+    ctx.clip();
+    ctx.fillStyle = broken && pulse > 0.35 ? "#ffffff" : "#ffd700";
+    ctx.shadowColor = "#ffd700";
+    ctx.shadowBlur = broken ? 14 : 7;
+    ctx.fillRect(barX, barY, barWidth * ratio, barHeight);
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
