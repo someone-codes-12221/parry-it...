@@ -88,6 +88,10 @@ export class Player {
     this.afterimages = [];
     this.afterimageTimer = 0;
     this.afterimageCount = 0;
+    this.clothNodes = [];
+    this.clothLastX = this.x;
+    this.clothLastY = this.y;
+    this._resetCloth();
   }
 
   get isParrying() {
@@ -97,6 +101,105 @@ export class Player {
   get isInvulnerable() {
     // The final dash update remains protected through this frame's combat pass.
     return this.state === "DODGE" || this._dodgeInvulnerableForResolution;
+  }
+
+  _resetCloth() {
+    const backX = -Math.cos(this.facingAngle);
+    const backY = -Math.sin(this.facingAngle);
+    this.clothNodes.length = 0;
+    for (let index = 0; index < 5; index += 1) {
+      this.clothNodes.push({
+        x: this.x - Math.cos(this.facingAngle) * 8 + backX * index * 9,
+        y: this.y - Math.sin(this.facingAngle) * 8 + backY * index * 9
+      });
+    }
+    this.clothLastX = this.x;
+    this.clothLastY = this.y;
+  }
+
+  _updateCloth(dt) {
+    if (this.clothNodes.length !== 5) this._resetCloth();
+
+    const velocityX = dt > 0 ? (this.x - this.clothLastX) / dt : 0;
+    const velocityY = dt > 0 ? (this.y - this.clothLastY) / dt : 0;
+    this.clothLastX = this.x;
+    this.clothLastY = this.y;
+
+    const speed = Math.hypot(velocityX, velocityY);
+    let trailX = speed > 8 ? -velocityX / speed : -Math.cos(this.facingAngle);
+    let trailY = speed > 8 ? -velocityY / speed : -Math.sin(this.facingAngle);
+    const length = Math.hypot(trailX, trailY) || 1;
+    trailX /= length;
+    trailY /= length;
+    const wind = Math.sin(performance.now() * 0.0018) * 0.18;
+
+    const anchorX = this.x - Math.cos(this.facingAngle) * 8;
+    const anchorY = this.y - Math.sin(this.facingAngle) * 8;
+    this.clothNodes[0].x = anchorX;
+    this.clothNodes[0].y = anchorY;
+
+    for (let index = 1; index < 5; index += 1) {
+      const previous = this.clothNodes[index - 1];
+      const node = this.clothNodes[index];
+      const sideX = -trailY;
+      const sideY = trailX;
+      const targetX = previous.x + trailX * 9 + sideX * wind * index;
+      const targetY = previous.y + trailY * 9 + sideY * wind * index;
+      const follow = Math.min(1, dt * (this.state === "DODGE" ? 18 : 11));
+      node.x += (targetX - node.x) * follow;
+      node.y += (targetY - node.y) * follow;
+
+      const dx = node.x - previous.x;
+      const dy = node.y - previous.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      node.x = previous.x + dx / distance * 9;
+      node.y = previous.y + dy / distance * 9;
+    }
+  }
+
+  _drawCloth(ctx, scale) {
+    if (this.clothNodes.length < 5) return;
+    const points = this.clothNodes;
+    const widths = [6.4, 5.2, 3.8, 2.2, 0.45];
+    const left = [];
+    const right = [];
+
+    for (let index = 0; index < points.length; index += 1) {
+      const previous = points[Math.max(0, index - 1)];
+      const next = points[Math.min(points.length - 1, index + 1)];
+      let dx = next.x - previous.x;
+      let dy = (next.y - previous.y) * ISO_SCALE_Y;
+      const length = Math.hypot(dx, dy) || 1;
+      const px = -dy / length;
+      const py = dx / length;
+      const x = (points[index].x - this.x) * scale;
+      const y = (points[index].y - this.y) * ISO_SCALE_Y * scale;
+      const width = widths[index] * scale;
+      left.push({ x: x + px * width, y: y + py * width });
+      right.push({ x: x - px * width, y: y - py * width });
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(left[0].x, left[0].y);
+    for (let index = 1; index < left.length; index += 1) {
+      ctx.lineTo(left[index].x, left[index].y);
+    }
+    for (let index = right.length - 1; index >= 0; index -= 1) {
+      ctx.lineTo(right[index].x, right[index].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#e8e8f0";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.88)";
+    ctx.lineWidth = Math.max(0.6, 0.85 * scale);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(left[0].x, left[0].y);
+    ctx.lineTo(left[2].x, left[2].y);
+    ctx.strokeStyle = "rgba(255,255,255,0.62)";
+    ctx.lineWidth = Math.max(0.5, scale * 0.6);
+    ctx.stroke();
   }
 
   setState(nextState, duration = 0) {
@@ -344,6 +447,8 @@ export class Player {
     if (dodgeWasActive && this.state !== "DODGE") {
       this._dodgeInvulnerableForResolution = true;
     }
+
+    this._updateCloth(dt);
   }
 
   reset() {
@@ -363,6 +468,7 @@ export class Player {
     this.afterimages.length = 0;
     this.afterimageTimer = 0;
     this.afterimageCount = 0;
+    this._resetCloth();
   }
 
   dashSnapThrough(target) {
@@ -412,10 +518,17 @@ export class Player {
   _drawBody(ctx, screenPos, scale, alpha = 1) {
     const angle = screenAngle(this.facingAngle);
     const recovery = this.parryState === "RECOVERY" || this.state === "STAGGERED";
+    const breathing = Math.sin(performance.now() * 0.0035) * 1.5 * scale;
+    const lean = this.state === "DODGE"
+      ? Math.atan2(this.dodgeDirection.x, -this.dodgeDirection.y) * 0.055
+      : 0;
 
     ctx.save();
     ctx.translate(screenPos.x, screenPos.y);
+    ctx.rotate(lean);
+    ctx.translate(0, breathing);
     ctx.globalAlpha *= recovery ? 0.58 : alpha;
+    this._drawCloth(ctx, scale);
 
     if (
       this.hurtInvulnTimer > 0 &&
@@ -431,15 +544,19 @@ export class Player {
       ctx.strokeStyle = "#f2d58a";
       ctx.lineWidth = Math.max(2, 3 * scale);
       ctx.lineCap = "round";
-      ctx.shadowColor = "rgba(255, 237, 184, 0.9)";
-      ctx.shadowBlur = 12 * scale;
+      ctx.strokeStyle = "rgba(255, 237, 184, 0.32)";
+      ctx.lineWidth = Math.max(4, 5 * scale);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 35 * scale, angle - 0.78, angle + 0.78);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(1.5, 2 * scale);
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(0, 0, 35 * scale, angle - 0.65, angle + 0.65);
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = Math.max(0.8, 1.1 * scale);
-      ctx.shadowBlur = 0;
       ctx.stroke();
     }
 
@@ -461,8 +578,14 @@ export class Player {
     ctx.strokeStyle = "#f7fbff";
     ctx.lineWidth = Math.max(1.4, 2 * scale);
     ctx.lineCap = "round";
-    ctx.shadowColor = "#dffaff";
-    ctx.shadowBlur = 8 * scale;
+    ctx.strokeStyle = "rgba(223,250,255,0.3)";
+    ctx.lineWidth = Math.max(3, 4 * scale);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(7 * scale, -3 * scale);
+    ctx.lineTo(27 * scale, -3 * scale);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1.4, 2 * scale);
     ctx.stroke();
 
     ctx.beginPath();
