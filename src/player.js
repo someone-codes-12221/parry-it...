@@ -81,6 +81,7 @@ export class Player {
 
     this.dodgeCooldown = 0;
     this.dodgeDirection = { x: 0, y: -1 };
+    this._dodgeInvulnerableForResolution = false;
     this.staggerVelocity = { x: 0, y: 0 };
 
     this.afterimages = [];
@@ -93,8 +94,8 @@ export class Player {
   }
 
   get isInvulnerable() {
-    // Dodge grants full-duration i-frames, including its final frame.
-    return this.state === "DODGE";
+    // The final dash update remains protected through this frame's combat pass.
+    return this.state === "DODGE" || this._dodgeInvulnerableForResolution;
   }
 
   setState(nextState, duration = 0) {
@@ -244,6 +245,8 @@ export class Player {
   }
 
   update(simDt, input, pillars = []) {
+    // Clear the prior frame's final-dash protection before the next combat pass.
+    this._dodgeInvulnerableForResolution = false;
     const dt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
     this._updateAfterimages(dt);
 
@@ -260,6 +263,8 @@ export class Player {
       this._updateParryLayer(dt);
       this._tryBufferedActions(movement);
     }
+
+    const dodgeWasActive = this.state === "DODGE";
 
     switch (this.state) {
       case "DODGE": {
@@ -331,6 +336,12 @@ export class Player {
         break;
       }
     }
+
+    // Combat resolves immediately after Player.update(). Preserve i-frames for
+    // the final dash interval even when this update transitions back to MOVE.
+    if (dodgeWasActive && this.state !== "DODGE") {
+      this._dodgeInvulnerableForResolution = true;
+    }
   }
 
   dashSnapThrough(target) {
@@ -354,6 +365,7 @@ export class Player {
     }
 
     this.facingAngle = Math.atan2(directionY, directionX);
+    this._dodgeInvulnerableForResolution = false;
     this.setState("IDLE");
   }
 
@@ -370,6 +382,7 @@ export class Player {
     if (!Number.isFinite(knockbackX) || !Number.isFinite(knockbackY)) return;
 
     this.staggerVelocity = { x: knockbackX, y: knockbackY };
+    this._dodgeInvulnerableForResolution = false;
     this.parryState = "READY";
     this.parryTimer = 0;
     this.setState("STAGGERED", STAGGER_DURATION);
