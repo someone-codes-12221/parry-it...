@@ -5,6 +5,7 @@ import {
   renderFrame,
   drawHud,
   drawDebugReadout,
+  queueFloorLight,
   PILLARS
 } from "./renderer.js";
 import { initInput, updateInput, advanceInputBuffers, resetInput } from "./input.js";
@@ -44,12 +45,16 @@ export const engine = {
   stats: freshStats(),
   parryStreak: 0,
   lastParryAt: -Infinity,
+  speedLinesTimer: 0,
+  damageFlashFrames: 0,
   camera: {
     x: 0,
     y: 0,
     shakeX: 0,
     shakeY: 0,
     trauma: 0,
+    zoom: 1,
+    targetZoom: 1,
 
     addTrauma(amount) {
       if (!Number.isFinite(amount)) return;
@@ -60,6 +65,7 @@ export const engine = {
 
 export const player = new Player();
 export const boss = new Boss();
+boss.engine = engine;
 
 let pendingEndState = null;
 let pendingEndTimer = 0;
@@ -134,6 +140,10 @@ export function resetRun() {
 
   engine.hitstopTimer = 0;
   engine.impactFlashFrames = 0;
+  engine.damageFlashFrames = 0;
+  engine.speedLinesTimer = 0;
+  engine.camera.zoom = 1;
+  engine.camera.targetZoom = 1;
   engine.simDt = 0;
   engine.lightsOut = false;
   engine.stats = freshStats();
@@ -246,6 +256,7 @@ function frame(now) {
   const inputState = updateInput();
 
   if (isPlaying && !pendingEndState) {
+    const hpBeforeFrame = player.hp;
     // Finisher input is checked first so it can trigger even during a dash.
     const finisherTriggered = combat.tryFinisher(player, boss, engine, projectiles);
     if (finisherTriggered) simDt = 0;
@@ -255,6 +266,7 @@ function frame(now) {
     combat.update(simDt, player, boss, engine);
     boss.update(simDt, player, combat, projectiles, engine, PILLARS);
     projectiles.update(simDt, player, boss, engine, combat, inputState);
+    if (player.hp < hpBeforeFrame) engine.damageFlashFrames = 2;
 
     if (boss.state === "DEFEATED") {
       beginEndDelay("VICTORY");
@@ -268,13 +280,15 @@ function frame(now) {
   // In result/title states all remaining visual effects decay on real time,
   // while boss, combat, player and projectile simulation remain frozen.
   if (gameState === "PLAYING" && !pendingEndState) {
-    particles.update(simDt, rawDt);
+    particles.update(simDt, rawDt, engine.lightsOut);
   } else {
-    particles.update(rawDt, rawDt);
+    particles.update(rawDt, rawDt, engine.lightsOut);
   }
   advanceInputBuffers(rawDt);
 
   engine.camera.trauma = Math.max(0, engine.camera.trauma - rawDt * 2.8);
+  engine.camera.zoom += (engine.camera.targetZoom - engine.camera.zoom) * Math.min(1, rawDt * 8);
+  engine.speedLinesTimer = Math.max(0, engine.speedLinesTimer - rawDt);
   const shakeAmplitude = engine.camera.trauma * engine.camera.trauma * 12;
   const time = now * 0.001;
   engine.camera.shakeX =
@@ -289,9 +303,48 @@ function frame(now) {
   combat.queueRender();
   particles.queueRender();
 
-  renderFrame(engine.impactFlashFrames, engine.lightsOut);
+  // Cheap additive floor illumination stays below all upright entities.
+  for (const orb of projectiles.items) {
+    if (orb.active) {
+      queueFloorLight({
+        x: orb.x,
+        y: orb.y,
+        radius: 68,
+        color: "#fff0bd",
+        alpha: 0.22
+      });
+    }
+  }
+  if (player.isParrying) {
+    queueFloorLight({
+      x: player.x,
+      y: player.y,
+      radius: 58,
+      color: engine.lightsOut ? "#ff2a4b" : "#fff0bd",
+      alpha: 0.24
+    });
+  }
+  if (boss.state === "WINDUP" || boss.state === "ATTACK_ACTIVE") {
+    queueFloorLight({
+      x: boss.x + Math.cos(boss.facingAngle) * 34,
+      y: boss.y + Math.sin(boss.facingAngle) * 34,
+      radius: 88,
+      color: engine.lightsOut ? "#ff2a4b" : "#fff0bd",
+      alpha: boss.state === "WINDUP" ? 0.25 : 0.18
+    });
+  }
+
+  renderFrame(engine.impactFlashFrames, engine.lightsOut, {
+    playerHp: player.hp,
+    damageFlashFrames: engine.damageFlashFrames,
+    speedLinesTimer: engine.speedLinesTimer,
+    time: now
+  });
   if (engine.impactFlashFrames > 0) {
     engine.impactFlashFrames = Math.max(0, Math.floor(engine.impactFlashFrames) - 1);
+  }
+  if (engine.damageFlashFrames > 0) {
+    engine.damageFlashFrames = Math.max(0, engine.damageFlashFrames - 1);
   }
 
   if (gameState === "PLAYING") {
