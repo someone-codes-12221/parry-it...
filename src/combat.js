@@ -233,7 +233,16 @@ export class CombatManager {
 
     player.dashSnapThrough(boss);
     audio.playFinisher();
+    engine.camera.zoom = 1.09;
+    engine.camera.targetZoom = 1;
+    engine.speedLinesTimer = 0.28;
     boss.takeFinisherHit(player, engine, this, projectiles);
+    particles.spawnFloorScar(
+      boss.x,
+      boss.y,
+      "GOUGE",
+      slashAngle
+    );
 
     engine.hitstopTimer = FINISHER_HITSTOP;
     engine.impactFlashFrames = 5;
