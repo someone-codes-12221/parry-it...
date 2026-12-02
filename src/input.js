@@ -328,3 +328,7 @@ export function consumeDodge() {
   dodgeBufferTimer = 0;
   return true;
 }
+
+export function resetInput() {
+  resetAllControls();
+}
