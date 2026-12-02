@@ -8,7 +8,7 @@ import {
   drawDebugReadout,
   PILLARS
 } from "./renderer.js";
-import { initInput, updateInput } from "./input.js";
+import { initInput, updateInput, advanceInputBuffers } from "./input.js";
 import { Player } from "./player.js";
 
 const canvas = document.querySelector("#game-canvas");
@@ -97,8 +97,9 @@ function frame(now) {
   engine.simDt = simDt;
 
   // Input buffers use real time so brief taps survive state locks and hitstop.
-  const inputState = updateInput(rawDt);
+  const inputState = updateInput();
   player.update(simDt, inputState, PILLARS);
+  advanceInputBuffers(rawDt);
 
   // Camera juice uses real frame time, so it continues during hitstop.
   engine.camera.trauma = Math.max(0, engine.camera.trauma - rawDt * 2.8);
