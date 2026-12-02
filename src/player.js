@@ -167,7 +167,7 @@ export class Player {
   _updateParryLayer(dt) {
     if (this.parryState === "ACTIVE") {
       this.parryTimer = Math.max(0, this.parryTimer - dt);
-      if (this.parryTimer <= 0) {
+      if (this.parryTimer <= 1e-6) {
         this.parryState = "RECOVERY";
         this.parryTimer = PARRY_RECOVERY_DURATION;
       }
@@ -176,7 +176,7 @@ export class Player {
 
     if (this.parryState === "RECOVERY") {
       this.parryTimer = Math.max(0, this.parryTimer - dt);
-      if (this.parryTimer <= 0) {
+      if (this.parryTimer <= 1e-6) {
         this.parryState = "READY";
       }
     }
@@ -279,7 +279,8 @@ export class Player {
         }
 
         this.stateTimer = Math.max(0, this.stateTimer - dt);
-        if (this.stateTimer <= 0) {
+        if (this.stateTimer <= 1e-6) {
+          this.stateTimer = 0;
           this.dodgeCooldown = DODGE_COOLDOWN;
           this.setState(moving ? "MOVE" : "IDLE");
         }
@@ -298,7 +299,8 @@ export class Player {
         this.staggerVelocity.y *= damping;
 
         this.stateTimer = Math.max(0, this.stateTimer - dt);
-        if (this.stateTimer <= 0) {
+        if (this.stateTimer <= 1e-6) {
+          this.stateTimer = 0;
           this.staggerVelocity = { x: 0, y: 0 };
           this.setState(moving ? "MOVE" : "IDLE");
         }
