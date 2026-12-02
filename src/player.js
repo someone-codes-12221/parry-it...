@@ -1,6 +1,7 @@
 import { consumeAttack, consumeDodge, consumeParry } from "./input.js";
 import { ARENA_RADIUS, ISO_SCALE_Y } from "./renderer.js";
 import { audio } from "./audio.js";
+import { particles } from "./particles.js";
 
 const MOVE_SPEED = 235;
 const DODGE_SPEED = 560;
@@ -308,6 +309,15 @@ export class Player {
     this.attackTimer = attack.duration;
     this.attackCooldown = attack.kind === "RIPOSTE" ? 0.12 : 0.07;
     audio.playSlash(attack.step);
+    if (attack.kind === "DASH_STRIKE") {
+      particles.spawnDashThrust(
+        this.x + Math.cos(aimAngle) * 46,
+        this.y + Math.sin(aimAngle) * 46,
+        aimAngle
+      );
+    } else if (attack.kind === "RIPOSTE") {
+      particles.spawnCallout(this.x, this.y, "RIPOSTE!", "#fff0b8");
+    }
     this._moveWithCollisions(
       Math.cos(aimAngle) * lunge,
       Math.sin(aimAngle) * lunge,
