@@ -17,6 +17,21 @@ let viewScale = 1;
 let centerX = 0;
 let centerY = 0;
 let camera = { x: 0, y: 0, shakeX: 0, shakeY: 0 };
+let lightsOutBlend = 0;
+
+function mixHex(from, to, amount) {
+  const t = Math.max(0, Math.min(1, amount));
+  const a = from.slice(1);
+  const b = to.slice(1);
+  const hex = (value) => Math.round(value).toString(16).padStart(2, "0");
+  const ar = parseInt(a.slice(0, 2), 16);
+  const ag = parseInt(a.slice(2, 4), 16);
+  const ab = parseInt(a.slice(4, 6), 16);
+  const br = parseInt(b.slice(0, 2), 16);
+  const bg = parseInt(b.slice(2, 4), 16);
+  const bb = parseInt(b.slice(4, 6), 16);
+  return "#" + hex(ar + (br - ar) * t) + hex(ag + (bg - ag) * t) + hex(ab + (bb - ab) * t);
+}
 
 const renderQueue = [];
 const floorEffectQueue = [];
@@ -129,7 +144,7 @@ function drawArenaFloor() {
 
   ctx.beginPath();
   ctx.ellipse(arenaCenter.x, arenaCenter.y, radiusX, radiusY, 0, 0, Math.PI * 2);
-  ctx.fillStyle = FLOOR_COLOR;
+  ctx.fillStyle = mixHex(FLOOR_COLOR, "#060608", lightsOutBlend);
   ctx.fill();
 
   ctx.save();
@@ -153,8 +168,10 @@ function drawArenaFloor() {
   }
 
   ctx.strokeStyle = GRID_COLOR;
+  ctx.globalAlpha = 1 - lightsOutBlend * 0.68;
   ctx.lineWidth = Math.max(0.6, 1 * viewScale);
   ctx.stroke();
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   ctx.beginPath();
@@ -220,7 +237,7 @@ function drawMonolith(ctx2d, screenPos, scale, entity) {
   ctx2d.lineTo(right, base);
   ctx2d.lineTo(left, base);
   ctx2d.closePath();
-  ctx2d.fillStyle = "#1c1c24";
+  ctx2d.fillStyle = mixHex("#1c1c24", "#060608", lightsOutBlend);
   ctx2d.fill();
 
   // Narrow side plane gives the pillar a readable 2.5D edge.
@@ -230,7 +247,7 @@ function drawMonolith(ctx2d, screenPos, scale, entity) {
   ctx2d.lineTo(right + depth, base - bevel * 0.25);
   ctx2d.lineTo(right, base);
   ctx2d.closePath();
-  ctx2d.fillStyle = "#15151c";
+  ctx2d.fillStyle = mixHex("#15151c", "#050507", lightsOutBlend);
   ctx2d.fill();
 
   // Top bevel catches the arena light.
@@ -240,7 +257,7 @@ function drawMonolith(ctx2d, screenPos, scale, entity) {
   ctx2d.lineTo(right + depth, top);
   ctx2d.lineTo(right, top + bevel);
   ctx2d.closePath();
-  ctx2d.fillStyle = "#3a3a48";
+  ctx2d.fillStyle = mixHex("#3a3a48", "#09090c", lightsOutBlend);
   ctx2d.fill();
 
   ctx2d.beginPath();
@@ -283,8 +300,12 @@ function drawEntityPass(entities) {
   }
 }
 
-export function renderFrame(impactFlashFrames = 0) {
+export function renderFrame(impactFlashFrames = 0, lightsOut = false) {
   if (!ctx) return;
+
+  const targetBlend = lightsOut ? 1 : 0;
+  lightsOutBlend += (targetBlend - lightsOutBlend) * 0.075;
+  if (Math.abs(targetBlend - lightsOutBlend) < 0.002) lightsOutBlend = targetBlend;
 
   updateViewScale();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -378,7 +399,7 @@ function drawHudButton(button, label, pressed, primary) {
   ctx.restore();
 }
 
-export function drawHud(inputState = {}, player = null, target = null, now = 0) {
+export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
   if (!ctx) return;
 
   const layout = getHudLayout(logicalWidth, logicalHeight);
@@ -433,37 +454,58 @@ export function drawHud(inputState = {}, player = null, target = null, now = 0) 
     }
   }
 
-  // Target posture: a compact top-center meter.
-  if (target) {
+  // Boss name, segmented HP, and posture meter.
+  if (boss) {
+    const center = logicalWidth * 0.5;
     const barWidth = Math.min(240, logicalWidth * 0.55);
-    const barHeight = 8;
-    const barX = (logicalWidth - barWidth) * 0.5;
-    const barY = 34;
-    const ratio = Math.max(0, Math.min(1, target.posture / target.maxPosture));
-    const broken = ratio >= 1;
+    const barHeight = 7;
+    const barX = center - barWidth * 0.5;
+    const hpY = 25;
+    const postureY = 49;
+    const postureRatio = Math.max(0, Math.min(1, boss.posture / boss.maxPosture));
+    const broken = boss.state === "STAGGERED";
     const pulse = 0.5 + Math.sin(now * 0.012) * 0.5;
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.fillStyle = broken ? "#fff5cc" : "#888896";
+    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = "#e6e6ef";
+    ctx.fillText("T H E   E X E C U T I O N E R", center, 12);
+
+    const segmentGap = 4;
+    const segmentWidth = Math.min(52, (barWidth - segmentGap * (boss.maxHp - 1)) / boss.maxHp);
+    const totalHpWidth = segmentWidth * boss.maxHp + segmentGap * (boss.maxHp - 1);
+    const hpStart = center - totalHpWidth * 0.5;
+
+    for (let index = 0; index < boss.maxHp; index += 1) {
+      const x = hpStart + index * (segmentWidth + segmentGap);
+      ctx.fillStyle = index < boss.hp
+        ? (boss.phase >= 2 ? "#ff3154" : "#f3f3f8")
+        : "#30232b";
+      ctx.fillRect(x, hpY, segmentWidth, 5);
+      ctx.strokeStyle = index < boss.hp ? "#ff7187" : "#62404a";
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(x, hpY, segmentWidth, 5);
+    }
+
+    ctx.font = '700 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillStyle = broken ? "#fff5cc" : "#8a8997";
     ctx.fillText(
-      broken ? "STAGGERED — PARRY TO EXECUTE" : "TOTEM POSTURE",
-      logicalWidth * 0.5,
-      21
+      broken ? "STAGGERED — PARRY TO EXECUTE" : "POSTURE",
+      center,
+      42
     );
 
     ctx.fillStyle = "#1c1c24";
-    ctx.fillRect(barX, barY, barWidth, barHeight);
-
+    ctx.fillRect(barX, postureY, barWidth, barHeight);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(barX, barY, barWidth, barHeight);
+    ctx.rect(barX, postureY, barWidth, barHeight);
     ctx.clip();
     ctx.fillStyle = broken && pulse > 0.35 ? "#ffffff" : "#ffd700";
     ctx.shadowColor = "#ffd700";
-    ctx.shadowBlur = broken ? 14 : 7;
-    ctx.fillRect(barX, barY, barWidth * ratio, barHeight);
+    ctx.shadowBlur = broken ? 16 : 7;
+    ctx.fillRect(barX, postureY, barWidth * postureRatio, barHeight);
     ctx.restore();
   }
 
