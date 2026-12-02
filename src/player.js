@@ -88,7 +88,7 @@ export class Player {
     this.stateTimer = Math.max(0, duration);
   }
 
-  _updateFacing(movement) {
+  _updateFacing(movement, dt) {
     if (!movement || movement.magnitude < 0.05) return;
 
     const target = Math.atan2(movement.y, movement.x);
@@ -97,7 +97,24 @@ export class Player {
     while (difference > Math.PI) difference -= Math.PI * 2;
     while (difference < -Math.PI) difference += Math.PI * 2;
 
-    this.facingAngle += difference * 0.22;
+    const smoothing = 1 - Math.exp(-14 * dt);
+    this.facingAngle += difference * smoothing;
+  }
+
+  _tryBufferedActions(movement) {
+    if (this.state !== "IDLE" && this.state !== "MOVE") return false;
+
+    if (this.dodgeCooldown <= 0 && consumeDodge()) {
+      this._startDodge(movement);
+      return true;
+    }
+
+    if (consumeParry()) {
+      this._startParry();
+      return true;
+    }
+
+    return false;
   }
 
   _startDodge(movement) {
@@ -202,14 +219,9 @@ export class Player {
     const movement = input?.movement ?? { x: 0, y: 0, magnitude: 0 };
     const moving = movement.magnitude > 0.01;
 
-    // Buffered actions are only consumed on frames where their state is legal.
-    if (this.state === "IDLE" || this.state === "MOVE") {
-      if (this.dodgeCooldown <= 0 && consumeDodge()) {
-        this._startDodge(movement);
-      } else if (consumeParry()) {
-        this._startParry();
-      }
-    }
+    // Buffered actions are consumed immediately when the state becomes legal.
+    const startingState = this.state;
+    this._tryBufferedActions(movement);
 
     this.isInvulnerable = false;
     this.isParrying = false;
@@ -222,15 +234,15 @@ export class Player {
 
         if (this.afterimageCount < 5) {
           this.afterimageTimer -= dt;
-          while (this.afterimageTimer <= 0 && this.afterimageCount < 5) {
+          if (this.afterimageTimer <= 0) {
             this._spawnAfterimage();
             this.afterimageTimer += AFTERIMAGE_INTERVAL;
           }
         }
 
+        this.stateTimer = Math.max(0, this.stateTimer - dt);
         this.isInvulnerable =
           this.stateTimer > DODGE_DURATION - DODGE_IFRAME_DURATION;
-        this.stateTimer = Math.max(0, this.stateTimer - dt);
 
         if (this.stateTimer <= 0) {
           this.dodgeCooldown = DODGE_COOLDOWN;
@@ -241,7 +253,7 @@ export class Player {
       }
 
       case "PARRY_ACTIVE": {
-        this._updateFacing(movement);
+        this._updateFacing(movement, dt);
         if (moving) {
           this._moveWithCollisions(
             movement.x * MOVE_SPEED * 0.15 * dt,
@@ -259,7 +271,7 @@ export class Player {
       }
 
       case "PARRY_RECOVERY": {
-        this._updateFacing(movement);
+        this._updateFacing(movement, dt);
         if (moving) {
           this._moveWithCollisions(
             movement.x * MOVE_SPEED * 0.30 * dt,
@@ -295,7 +307,7 @@ export class Player {
       case "IDLE":
       case "MOVE":
       default: {
-        this._updateFacing(movement);
+        this._updateFacing(movement, dt);
         if (moving) {
           this._moveWithCollisions(
             movement.x * MOVE_SPEED * dt,
@@ -308,6 +320,14 @@ export class Player {
         }
         break;
       }
+    }
+
+    // Recovery/stagger completion can spend a buffer on this first legal frame.
+    if (
+      startingState !== this.state &&
+      (this.state === "IDLE" || this.state === "MOVE")
+    ) {
+      this._tryBufferedActions(movement);
     }
 
     this.isParrying = this.state === "PARRY_ACTIVE";
