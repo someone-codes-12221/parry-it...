@@ -1,10 +1,15 @@
 import {
   initRenderer,
   resizeRenderer,
+  queueEntity,
   renderFrame,
   drawImpactFlash,
-  drawDebugReadout
+  drawHud,
+  drawDebugReadout,
+  PILLARS
 } from "./renderer.js";
+import { initInput, updateInput } from "./input.js";
+import { Player } from "./player.js";
 
 const canvas = document.querySelector("#game-canvas");
 
@@ -29,6 +34,8 @@ export const engine = {
     }
   }
 };
+
+const player = new Player();
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -66,6 +73,7 @@ window.addEventListener(
 
 resizeCanvas();
 initRenderer(canvas, engine.camera);
+initInput(canvas);
 
 let lastTime = 0;
 let fps = 0;
@@ -88,6 +96,10 @@ function frame(now) {
 
   engine.simDt = simDt;
 
+  // Input buffers use real time so brief taps survive state locks and hitstop.
+  const inputState = updateInput(rawDt);
+  player.update(simDt, inputState, PILLARS);
+
   // Camera juice uses real frame time, so it continues during hitstop.
   engine.camera.trauma = Math.max(0, engine.camera.trauma - rawDt * 2.8);
   const shakeAmplitude = engine.camera.trauma * engine.camera.trauma * 12;
@@ -98,7 +110,8 @@ function frame(now) {
   engine.camera.shakeY =
     (Math.cos(time * 31) * 0.65 + Math.sin(time * 43) * 0.35) * shakeAmplitude;
 
-  // The pillars are renderer test entities; this queue is ready for future entities.
+  // Player and afterimages enter the same Y-sorted queue as the test pillars.
+  player.queueRender(queueEntity);
   renderFrame();
 
   if (engine.impactFlashFrames > 0) {
@@ -106,7 +119,9 @@ function frame(now) {
     engine.impactFlashFrames = Math.max(0, Math.floor(engine.impactFlashFrames) - 1);
   }
 
-  drawDebugReadout(fps);
+  // Pass 4 is screen-space and intentionally renders after world effects.
+  drawHud(inputState);
+  drawDebugReadout(fps, player.state);
   requestAnimationFrame(frame);
 }
 
