@@ -132,7 +132,7 @@ function frame(now) {
     engine.impactFlashFrames = Math.max(0, Math.floor(engine.impactFlashFrames) - 1);
   }
 
-  drawDebugReadout(fps, player.state);
+  drawDebugReadout(fps, player.state + " | PARRY: " + player.parryState);
   drawHud(inputState, player, boss, now);
   requestAnimationFrame(frame);
 }
