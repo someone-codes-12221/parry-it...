@@ -108,11 +108,13 @@ export class Player {
   _resetCloth() {
     const backX = -Math.cos(this.facingAngle);
     const backY = -Math.sin(this.facingAngle);
+    const anchorX = this.x - Math.cos(this.facingAngle) * 7;
+    const anchorY = this.y - 17 - Math.sin(this.facingAngle) * 7;
     this.clothNodes.length = 0;
     for (let index = 0; index < 5; index += 1) {
       this.clothNodes.push({
-        x: this.x - Math.cos(this.facingAngle) * 8 + backX * index * 9,
-        y: this.y - Math.sin(this.facingAngle) * 8 + backY * index * 9
+        x: anchorX + backX * index * 9,
+        y: anchorY + backY * index * 9
       });
     }
     this.clothLastX = this.x;
