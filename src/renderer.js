@@ -453,14 +453,12 @@ export function drawHud(inputState = {}, player = null, target = null, now = 0) 
       21
     );
 
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barWidth, barHeight, 4);
     ctx.fillStyle = "#1c1c24";
-    ctx.fill();
+    ctx.fillRect(barX, barY, barWidth, barHeight);
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(barX, barY, barWidth, barHeight, 4);
+    ctx.rect(barX, barY, barWidth, barHeight);
     ctx.clip();
     ctx.fillStyle = broken && pulse > 0.35 ? "#ffffff" : "#ffd700";
     ctx.shadowColor = "#ffd700";
