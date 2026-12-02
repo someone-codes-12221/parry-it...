@@ -3,7 +3,6 @@ import { ISO_SCALE_Y, queueFloorEffect } from "./renderer.js";
 import { particles } from "./particles.js";
 
 const PARRY_HITSTOP = 0.065;
-const COUNTER_HITSTOP = 0.10;
 const FINISHER_HITSTOP = 0.12;
 
 function clamp(value, min, max) {
@@ -172,30 +171,6 @@ export class CombatManager {
     attack.source?.addPosture?.(25, this);
   }
 
-  _spawnCounterImpact(attack, player, engine) {
-    const toSource = normalize(attack.source.x - player.x, attack.source.y - player.y);
-    engine.hitstopTimer = COUNTER_HITSTOP;
-    engine.impactFlashFrames = 4;
-    engine.camera.addTrauma(0.70);
-
-    particles.spawnSparks(
-      player.x,
-      player.y,
-      22,
-      ["#ff2a4b", "#ffffff", "#ffd5dc"],
-      Math.atan2(toSource.y, toSource.x)
-    );
-    particles.spawnFloorRing(player.x, player.y, {
-      radius: 10,
-      maxRadius: 94,
-      life: 0.48,
-      color: "#ff2a4b",
-      lineWidth: 3.5
-    });
-    particles.spawnCallout(player.x, player.y, "STEP-IN!", "#ffffff");
-    attack.source?.addPosture?.(40, this);
-  }
-
   _playerHit(attack, player, engine) {
     attack.hitResolved = true;
     player.hp = Math.max(0, player.hp - 1);
@@ -217,28 +192,14 @@ export class CombatManager {
       return;
     }
 
-    // Only gold/white attacks can be parried.
+    // Parry always wins over dodge i-frames, including Dash-Parry.
     if (attack.type === "PARRYABLE" && player.isParrying) {
       attack.hitResolved = true;
       this._spawnParryImpact(attack, player, engine);
       return;
     }
 
-    // Crimson attacks demand a dodge. Dodging into them is a Step-In Counter.
-    if (attack.type === "UNPARRYABLE" && player.state === "DODGE" && player.isInvulnerable) {
-      const towardSource = normalize(attack.source.x - player.x, attack.source.y - player.y);
-      const dot =
-        player.dodgeDirection.x * towardSource.x +
-        player.dodgeDirection.y * towardSource.y;
-
-      attack.hitResolved = true;
-      if (dot > 0.35) {
-        this._spawnCounterImpact(attack, player, engine);
-      }
-      return;
-    }
-
-    // Any valid i-frame cleanly evades an attack that was not countered.
+    // Dodge is a pure zero-damage evade for both parryable and crimson attacks.
     if (player.isInvulnerable || player.hurtInvulnTimer > 0) {
       attack.hitResolved = true;
       return;
