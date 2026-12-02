@@ -1,4 +1,4 @@
-import { consumeDodge, consumeParry } from "./input.js";
+import { consumeAttack, consumeDodge, consumeParry } from "./input.js";
 import { ARENA_RADIUS, ISO_SCALE_Y } from "./renderer.js";
 import { audio } from "./audio.js";
 
@@ -6,8 +6,8 @@ const MOVE_SPEED = 235;
 const DODGE_SPEED = 560;
 const DODGE_DURATION = 0.20;
 const DODGE_COOLDOWN = 0.04;
-const PARRY_DURATION = 0.18;
-const PARRY_RECOVERY_DURATION = 0.24;
+const PARRY_DURATION = 0.22;
+const PARRY_RECOVERY_DURATION = 0.18;
 const STAGGER_DURATION = 0.40;
 const AFTERIMAGE_LIFETIME = 0.24;
 const AFTERIMAGE_INTERVAL = 0.04;
@@ -70,8 +70,8 @@ export class Player {
     this.radius = 16;
     this.facingAngle = -Math.PI / 2;
 
-    this.hp = 3;
-    this.maxHp = 3;
+    this.hp = 5;
+    this.maxHp = 5;
     this.hurtInvulnTimer = 0;
 
     // Movement and parry are separate layers. Neither can overwrite the other.
@@ -79,6 +79,14 @@ export class Player {
     this.stateTimer = 0;
     this.parryState = "READY";
     this.parryTimer = 0;
+
+    // Katana attacks are independent from movement and parry/dodge layers.
+    this.attackTimer = 0;
+    this.attackCooldown = 0;
+    this.comboStep = 0;
+    this.comboResetTimer = 0;
+    this.riposteTimer = 0;
+    this.attackData = null;
 
     this.dodgeCooldown = 0;
     this.dodgeDirection = { x: 0, y: -1 };
@@ -214,6 +222,100 @@ export class Player {
     this.stateTimer = Math.max(0, duration);
   }
 
+  _cancelAttack() {
+    this.attackTimer = 0;
+    this.attackCooldown = 0;
+    this.attackData = null;
+  }
+
+  _startKatanaAttack(movement, boss, pillars = []) {
+    if (this.state === "STAGGERED" || this.attackTimer > 0 || this.attackCooldown > 0) {
+      return false;
+    }
+
+    const move = movement ?? { x: 0, y: 0, magnitude: 0 };
+    const bossDx = boss ? boss.x - this.x : 0;
+    const bossDy = boss ? boss.y - this.y : 0;
+    const bossDistance = boss ? Math.hypot(bossDx, bossDy) : Infinity;
+    let aimAngle = this.facingAngle;
+
+    if (move.magnitude > 0.05) {
+      aimAngle = Math.atan2(move.y, move.x);
+    } else if (boss && bossDistance <= 160) {
+      aimAngle = Math.atan2(bossDy, bossDx);
+    } else if (this.state === "DODGE") {
+      aimAngle = Math.atan2(this.dodgeDirection.y, this.dodgeDirection.x);
+    }
+
+    this.facingAngle = aimAngle;
+
+    let attack;
+    let lunge = 10;
+    if (this.riposteTimer > 0) {
+      attack = {
+        kind: "RIPOSTE",
+        step: 0,
+        damage: 95,
+        posture: 22,
+        range: 120,
+        arcWidth: 2.0,
+        duration: 0.20,
+        hitstopFrames: 3,
+        color: "#fff0b8",
+        angle: aimAngle
+      };
+      this.riposteTimer = 0;
+      this.comboStep = 0;
+      this.comboResetTimer = 0;
+      lunge = 14;
+    } else if (this.state === "DODGE") {
+      attack = {
+        kind: "DASH_STRIKE",
+        step: 0,
+        damage: 45,
+        posture: 10,
+        range: 110,
+        arcWidth: 0.72,
+        duration: 0.12,
+        hitstopFrames: 0,
+        color: "#ffffff",
+        angle: aimAngle
+      };
+      lunge = 24;
+    } else {
+      if (this.comboResetTimer <= 0) this.comboStep = 0;
+      const step = Math.max(0, Math.min(2, this.comboStep));
+      const configs = [
+        { damage: 30, posture: 6, range: 92, arcWidth: 1.4, duration: 0.14, hitstopFrames: 0, color: "#f4f7ff" },
+        { damage: 35, posture: 8, range: 95, arcWidth: 1.4, duration: 0.14, hitstopFrames: 0, color: "#e7f3ff" },
+        { damage: 60, posture: 14, range: 115, arcWidth: 1.75, duration: 0.20, hitstopFrames: 2, color: "#fff0c2" }
+      ];
+      attack = {
+        kind: "COMBO",
+        step,
+        ...configs[step],
+        // Alternating offsets make the second cut sweep the opposite side.
+        angle: aimAngle + (step === 1 ? -0.10 : step === 2 ? 0.04 : 0.10)
+      };
+      this.comboStep = step === 2 ? 0 : step + 1;
+      this.comboResetTimer = 0.45;
+      lunge = step === 2 ? 16 : 11;
+    }
+
+    attack.elapsed = 0;
+    attack.hitResolved = false;
+    this.attackData = attack;
+    this.attackTimer = attack.duration;
+    this.attackCooldown = attack.kind === "RIPOSTE" ? 0.12 : 0.07;
+    audio.playSlash(attack.step);
+    this._moveWithCollisions(
+      Math.cos(aimAngle) * lunge,
+      Math.sin(aimAngle) * lunge,
+      pillars
+    );
+    return true;
+  }
+
   _updateFacing(movement, dt) {
     if (!movement || movement.magnitude < 0.05) return;
 
@@ -228,6 +330,7 @@ export class Player {
   }
 
   _startDodge(movement) {
+    this._cancelAttack();
     let directionX = 0;
     let directionY = 0;
 
@@ -249,6 +352,7 @@ export class Player {
   }
 
   _startParry() {
+    this._cancelAttack();
     this.parryState = "ACTIVE";
     this.parryTimer = PARRY_DURATION;
   }
@@ -356,7 +460,7 @@ export class Player {
     }
   }
 
-  update(simDt, input, pillars = []) {
+  update(simDt, input, pillars = [], boss = null) {
     // Clear the prior frame's final-dash protection before the next combat pass.
     this._dodgeInvulnerableForResolution = false;
     const dt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
@@ -366,6 +470,20 @@ export class Player {
 
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.comboResetTimer = Math.max(0, this.comboResetTimer - dt);
+    if (this.comboResetTimer <= 0) this.comboStep = 0;
+    this.riposteTimer = Math.max(0, this.riposteTimer - dt);
+    if (this.attackData) {
+      this.attackData.elapsed += dt;
+      this.attackTimer = Math.max(0, this.attackData.duration - this.attackData.elapsed);
+      if (this.attackData.elapsed > this.attackData.duration + 0.06) {
+        this.attackData = null;
+        this.attackTimer = 0;
+      }
+    } else {
+      this.attackTimer = 0;
+    }
 
     const movement = input?.movement ?? { x: 0, y: 0, magnitude: 0 };
     const moving = movement.magnitude > 0.01;
@@ -374,6 +492,18 @@ export class Player {
     if (this.state !== "STAGGERED") {
       this._updateParryLayer(dt);
       this._tryBufferedActions(movement);
+
+      // Defence is consumed first, so it can cancel a swing immediately.
+      // An attack pressed during an active dash becomes a Dash-Strike.
+      if (
+        this.state !== "STAGGERED" &&
+        this.parryState !== "ACTIVE" &&
+        this.attackTimer <= 0 &&
+        this.attackCooldown <= 0 &&
+        consumeAttack()
+      ) {
+        this._startKatanaAttack(movement, boss, pillars);
+      }
     }
 
     const dodgeWasActive = this.state === "DODGE";
@@ -462,7 +592,13 @@ export class Player {
     this.x = 0;
     this.y = 120;
     this.facingAngle = -Math.PI / 2;
-    this.hp = 3;
+    this.hp = 5;
+    this.attackTimer = 0;
+    this.attackCooldown = 0;
+    this.comboStep = 0;
+    this.comboResetTimer = 0;
+    this.riposteTimer = 0;
+    this.attackData = null;
     this.hurtInvulnTimer = 0;
     this.state = "IDLE";
     this.stateTimer = 0;
@@ -511,6 +647,7 @@ export class Player {
     // Cancel only the parry layer. An active dash continues uninterrupted.
     this.parryState = "READY";
     this.parryTimer = 0;
+    this.riposteTimer = 0.55;
     return true;
   }
 
@@ -518,6 +655,7 @@ export class Player {
     if (!Number.isFinite(knockbackX) || !Number.isFinite(knockbackY)) return;
 
     this.staggerVelocity = { x: knockbackX, y: knockbackY };
+    this._cancelAttack();
     this._dodgeInvulnerableForResolution = false;
     this.parryState = "READY";
     this.parryTimer = 0;
@@ -546,6 +684,28 @@ export class Player {
       Math.floor((0.85 - this.hurtInvulnTimer) * 22) % 2 === 0
     ) {
       ctx.globalAlpha *= 0.48;
+    }
+
+    // A successful parry leaves a gold-white riposte-ready aura.
+    if (this.riposteTimer > 0) {
+      const pulse = 0.55 + Math.sin(performance.now() * 0.025) * 0.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, 31 * scale, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 215, 112, " + pulse + ")";
+      ctx.lineWidth = Math.max(1, 1.7 * scale);
+      ctx.stroke();
+    }
+    if (this.attackData) {
+      const swingAngle = screenAngle(this.attackData.angle);
+      const progress = clamp(this.attackData.elapsed / this.attackData.duration, 0, 1);
+      const sweep = this.attackData.arcWidth * (0.28 + progress * 0.72);
+      ctx.beginPath();
+      ctx.arc(0, 0, this.attackData.range * 0.58 * scale,
+        swingAngle - sweep * 0.5, swingAngle + sweep * 0.5);
+      ctx.strokeStyle = this.attackData.kind === "RIPOSTE" ? "#fff0b8" : "#ffffff";
+      ctx.lineWidth = Math.max(1.5, (this.attackData.kind === "RIPOSTE" ? 3 : 2) * scale);
+      ctx.lineCap = "round";
+      ctx.stroke();
     }
 
     // The parry crescent is a separate visual layer, so it overlays dodge ghosts.
