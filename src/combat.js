@@ -264,9 +264,48 @@ export class CombatManager {
     return true;
   }
 
+  _resolveKatana(player, boss, engine) {
+    const swing = player.attackData;
+    if (!swing || swing.hitResolved || boss.state === "DEFEATED") return;
+
+    const dx = boss.x - player.x;
+    const dy = boss.y - player.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > swing.range + boss.radius) return;
+
+    const targetAngle = Math.atan2(dy, dx);
+    if (angleDifference(targetAngle, swing.angle) > swing.arcWidth * 0.5) return;
+
+    swing.hitResolved = true;
+    boss.addPosture(swing.posture, this);
+    boss.takeDamage(swing.damage, player, engine, this, null);
+
+    particles.spawnKatanaImpact(
+      boss.x,
+      boss.y,
+      targetAngle,
+      swing.color,
+      swing.kind === "RIPOSTE" || swing.step === 2
+    );
+    audio.playHitConfirm();
+
+    if (swing.kind === "RIPOSTE") {
+      particles.spawnCallout(boss.x, boss.y, "RIPOSTE!", "#fff0b8");
+    }
+    if (swing.hitstopFrames > 0) {
+      engine.hitstopTimer = Math.max(engine.hitstopTimer ?? 0, swing.hitstopFrames / 60);
+      engine.impactFlashFrames = Math.max(engine.impactFlashFrames ?? 0, swing.hitstopFrames);
+      engine.camera.addTrauma(swing.kind === "RIPOSTE" ? 0.65 : 0.48);
+    } else {
+      engine.camera.addTrauma(0.24);
+    }
+  }
+
   update(simDt, player, boss, engine) {
     const dt = Math.max(0, Number.isFinite(simDt) ? simDt : 0);
     if (dt <= 0) return;
+
+    this._resolveKatana(player, boss, engine);
 
     for (const attack of this.attacks) {
       if (attack.hitResolved && !attack.visualOnly) {
