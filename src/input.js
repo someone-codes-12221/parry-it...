@@ -31,8 +31,8 @@ export function getHudLayout(width = logicalWidth, height = logicalHeight) {
   };
 
   const dodge = {
-    x: parry.x - 106,
-    y: parry.y - 92,
+    x: parry.x - 40,
+    y: parry.y - 100,
     radius: 34
   };
 
@@ -246,11 +246,7 @@ export function initInput(targetCanvas) {
   return getInputState();
 }
 
-export function updateInput(rawDt = 0) {
-  const dt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
-  parryBufferTimer = Math.max(0, parryBufferTimer - dt);
-  dodgeBufferTimer = Math.max(0, dodgeBufferTimer - dt);
-
+export function updateInput() {
   const keyboardX =
     Number(keysDown.has("KeyD") || keysDown.has("ArrowRight")) -
     Number(keysDown.has("KeyA") || keysDown.has("ArrowLeft"));
@@ -283,6 +279,12 @@ export function updateInput(rawDt = 0) {
     parryPressed,
     dodgePressed
   };
+}
+
+export function advanceInputBuffers(rawDt = 0) {
+  const dt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
+  parryBufferTimer = Math.max(0, parryBufferTimer - dt);
+  dodgeBufferTimer = Math.max(0, dodgeBufferTimer - dt);
 }
 
 export function getInputState() {
