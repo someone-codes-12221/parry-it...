@@ -460,8 +460,8 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
     const barWidth = Math.min(240, logicalWidth * 0.55);
     const barHeight = 7;
     const barX = center - barWidth * 0.5;
-    const hpY = 25;
-    const postureY = 49;
+    const hpY = 43;
+    const postureY = 66;
     const postureRatio = Math.max(0, Math.min(1, boss.posture / boss.maxPosture));
     const broken = boss.state === "STAGGERED";
     const pulse = 0.5 + Math.sin(now * 0.012) * 0.5;
@@ -470,7 +470,7 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
     ctx.textBaseline = "middle";
     ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillStyle = "#e6e6ef";
-    ctx.fillText("T H E   E X E C U T I O N E R", center, 12);
+    ctx.fillText("T H E   E X E C U T I O N E R", center, 30);
 
     const segmentGap = 4;
     const segmentWidth = Math.min(52, (barWidth - segmentGap * (boss.maxHp - 1)) / boss.maxHp);
@@ -493,7 +493,7 @@ export function drawHud(inputState = {}, player = null, boss = null, now = 0) {
     ctx.fillText(
       broken ? "STAGGERED — PARRY TO EXECUTE" : "POSTURE",
       center,
-      42
+      59
     );
 
     ctx.fillStyle = "#1c1c24";
