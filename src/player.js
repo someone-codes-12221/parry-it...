@@ -3,13 +3,18 @@ export const WORLD_H = 800;
 
 const EPSILON = 1e-7;
 const MAX_TRAIL_POINTS = 24;
-const MAX_SUBSTEP = 14 * 0.45;
 const DASH_SPEED = 1350;
+const MAX_SUBSTEP_RATIO = 0.45;
 
 export class Player {
   constructor(engine) {
     this.engine = engine;
+    this.onWallBounce = () => {};
+    this.onDashSegment = () => false;
+    this.reset();
+  }
 
+  reset() {
     this.x = WORLD_W / 2;
     this.y = WORLD_H * 0.65;
     this.radius = 14;
@@ -22,8 +27,12 @@ export class Player {
     this.isDashing = false;
     this.dashDistanceLeft = 0;
 
+    this.hp = 3;
+    this.maxHp = 3;
+    this.hurtInvulnTimer = 0;
+    this.hitIds = new Set();
+
     this.trail = [];
-    this.onWallBounce = () => {};
     this.angle = -Math.PI / 2;
   }
 
@@ -31,11 +40,7 @@ export class Player {
     const points = [{ x: startX, y: startY }];
     const directionLength = Math.hypot(dirX, dirY);
 
-    if (
-      directionLength < EPSILON ||
-      !Number.isFinite(maxDist) ||
-      maxDist <= 0
-    ) {
+    if (directionLength < EPSILON || !Number.isFinite(maxDist) || maxDist <= 0) {
       return points;
     }
 
@@ -64,8 +69,8 @@ export class Player {
 
       hitDistanceX = Math.max(0, hitDistanceX);
       hitDistanceY = Math.max(0, hitDistanceY);
-
       const wallDistance = Math.min(hitDistanceX, hitDistanceY);
+
       if (!Number.isFinite(wallDistance) || wallDistance >= distanceLeft - EPSILON) {
         x += dx * distanceLeft;
         y += dy * distanceLeft;
@@ -84,15 +89,10 @@ export class Player {
       y = Math.min(maxY, Math.max(minY, y));
       points.push({ x, y });
 
-      // maxBounces counts actual reflections. The next wall contact ends the preview.
       if (bounceCount >= bounceLimit) break;
-
       if (hitX) dx *= -1;
       if (hitY) dy *= -1;
       bounceCount += 1;
-
-      // A zero-distance contact is safe because the reflected direction points inward.
-      if (wallDistance <= EPSILON && !hitX && !hitY) break;
     }
 
     return points;
@@ -113,8 +113,39 @@ export class Player {
     this.isDashing = true;
     this.bouncesLeft = this.maxBounces;
     this.dashDistanceLeft = 420 + safePower * 240;
+    this.hitIds.clear();
+    return true;
+  }
 
-    // A fresh flick always takes control, including while a previous dash is active.
+  takeDamage(fromX, fromY) {
+    if (this.hurtInvulnTimer > 0 || this.hp <= 0) return false;
+
+    let nx = this.x - fromX;
+    let ny = this.y - fromY;
+    let length = Math.hypot(nx, ny);
+
+    if (length < EPSILON) {
+      const speed = Math.hypot(this.vx, this.vy) || 1;
+      nx = -this.vx / speed;
+      ny = -this.vy / speed;
+      length = 1;
+    }
+
+    nx /= length;
+    ny /= length;
+
+    this.hp = Math.max(0, this.hp - 1);
+    this.hurtInvulnTimer = 1.0;
+
+    this.vx += nx * 150;
+    this.vy += ny * 150;
+
+    if (this.isDashing) {
+      const speed = Math.hypot(this.vx, this.vy) || 1;
+      this.vx = (this.vx / speed) * DASH_SPEED;
+      this.vy = (this.vy / speed) * DASH_SPEED;
+    }
+
     return true;
   }
 
@@ -125,42 +156,48 @@ export class Player {
     }
   }
 
+  finishDash() {
+    if (!this.isDashing) return;
+    this.isDashing = false;
+    this.vx *= 0.52;
+    this.vy *= 0.52;
+  }
+
+  notifyWallBounce(x, y, normalX, normalY) {
+    this.hitIds.clear();
+    this.onWallBounce(x, y, normalX, normalY);
+  }
+
   update(simDt) {
     if (!Number.isFinite(simDt) || simDt <= 0) return;
 
-    if (this.isDashing) {
-      this.updateDash(simDt);
-    } else {
-      this.updateGlide(simDt);
-    }
+    this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - simDt);
 
-    if (Math.hypot(this.vx, this.vy) > 8) {
-      this.angle = Math.atan2(this.vy, this.vx);
-    }
+    if (this.isDashing) this.updateDash(simDt);
+    else this.updateGlide(simDt);
 
-    if (this.isDashing || Math.hypot(this.vx, this.vy) > 22) {
-      this.addTrailPoint();
-    }
+    const speed = Math.hypot(this.vx, this.vy);
+    if (speed > 8) this.angle = Math.atan2(this.vy, this.vx);
+    if (this.isDashing || speed > 22) this.addTrailPoint();
   }
 
   updateDash(simDt) {
-    const initialSpeed = Math.hypot(this.vx, this.vy);
-    if (initialSpeed < EPSILON) {
-      this.isDashing = false;
+    if (this.dashDistanceLeft <= EPSILON || this.bouncesLeft < 0) {
+      this.finishDash();
+      this.updateGlide(simDt);
       return;
     }
 
-    let frameDistanceLeft = initialSpeed * simDt;
-    const maxSubstep = this.radius * 0.45;
+    let frameDistanceLeft = DASH_SPEED * simDt;
+    const maxSubstep = this.radius * MAX_SUBSTEP_RATIO;
     const minX = this.radius;
     const maxX = WORLD_W - this.radius;
     const minY = this.radius;
     const maxY = WORLD_H - this.radius;
 
     while (frameDistanceLeft > EPSILON && this.isDashing) {
-      if (this.dashDistanceLeft <= EPSILON) {
-        this.dashDistanceLeft = 0;
-        this.isDashing = false;
+      if (this.dashDistanceLeft <= EPSILON || this.bouncesLeft < 0) {
+        this.finishDash();
         break;
       }
 
@@ -170,12 +207,10 @@ export class Player {
         this.dashDistanceLeft
       );
 
-      // Resolve a wall contact at its exact point, then spend any remaining
-      // part of this small sub-step travelling along the reflected direction.
       while (substepLeft > EPSILON && this.isDashing) {
         const speed = Math.hypot(this.vx, this.vy);
         if (speed < EPSILON) {
-          this.isDashing = false;
+          this.finishDash();
           break;
         }
 
@@ -196,101 +231,137 @@ export class Player {
 
         const wallDistance = Math.min(hitDistanceX, hitDistanceY);
         const travelDistance = Math.min(substepLeft, wallDistance);
+        const oldX = this.x;
+        const oldY = this.y;
 
         this.x += dirX * travelDistance;
         this.y += dirY * travelDistance;
         substepLeft -= travelDistance;
         frameDistanceLeft -= travelDistance;
-        this.dashDistanceLeft -= travelDistance;
+        this.dashDistanceLeft = Math.max(0, this.dashDistanceLeft - travelDistance);
         this.addTrailPoint();
+
+        const wasBlocked = this.onDashSegment(oldX, oldY, this.x, this.y) === true;
+        if (wasBlocked) {
+          if (this.dashDistanceLeft <= EPSILON) {
+            this.finishDash();
+            break;
+          }
+          continue;
+        }
 
         const hitWall = Number.isFinite(wallDistance) &&
           wallDistance <= travelDistance + EPSILON;
 
-        if (!hitWall) break;
+        if (hitWall) {
+          const hitX = Math.abs(hitDistanceX - wallDistance) <= 1e-5;
+          const hitY = Math.abs(hitDistanceY - wallDistance) <= 1e-5;
+          let normalX = 0;
+          let normalY = 0;
 
-        const hitX = Math.abs(hitDistanceX - wallDistance) <= 1e-5;
-        const hitY = Math.abs(hitDistanceY - wallDistance) <= 1e-5;
-        let normalX = 0;
-        let normalY = 0;
-
-        if (hitX) {
-          if (this.x <= minX + 1e-5) {
-            this.x = minX;
-            normalX = 1;
-          } else {
-            this.x = maxX;
-            normalX = -1;
+          if (hitX) {
+            if (this.x <= minX + 1e-5) {
+              this.x = minX;
+              normalX = 1;
+            } else {
+              this.x = maxX;
+              normalX = -1;
+            }
+            this.vx = -this.vx;
           }
-          this.vx = -this.vx;
-        }
 
-        if (hitY) {
-          if (this.y <= minY + 1e-5) {
-            this.y = minY;
-            normalY = 1;
-          } else {
-            this.y = maxY;
-            normalY = -1;
+          if (hitY) {
+            if (this.y <= minY + 1e-5) {
+              this.y = minY;
+              normalY = 1;
+            } else {
+              this.y = maxY;
+              normalY = -1;
+            }
+            this.vy = -this.vy;
           }
-          this.vy = -this.vy;
-        }
 
-        this.bouncesLeft -= 1;
-        this.engine.camera.addTrauma(0.22);
-        this.engine.wallFlashTimer = 0.12;
-        this.onWallBounce(this.x, this.y, normalX, normalY);
+          this.bouncesLeft -= 1;
+          this.engine.camera.addTrauma(0.22);
+          this.engine.wallFlashTimer = 0.12;
+          this.notifyWallBounce(this.x, this.y, normalX, normalY);
 
-        if (this.bouncesLeft < 0) {
-          this.isDashing = false;
-          break;
+          if (this.bouncesLeft < 0 || this.dashDistanceLeft <= EPSILON) {
+            this.finishDash();
+            break;
+          }
         }
 
         if (this.dashDistanceLeft <= EPSILON) {
-          this.dashDistanceLeft = 0;
-          this.isDashing = false;
+          this.finishDash();
           break;
         }
       }
     }
 
-    if (this.dashDistanceLeft <= EPSILON) {
-      this.dashDistanceLeft = 0;
-      this.isDashing = false;
+    if (!this.isDashing && frameDistanceLeft > EPSILON) {
+      this.updateGlide(frameDistanceLeft / DASH_SPEED);
     }
   }
 
   updateGlide(simDt) {
-    // Exponential drag makes stopping consistent across different frame rates.
-    const friction = Math.exp(-18 * simDt);
-    this.vx *= friction;
-    this.vy *= friction;
+    if (simDt <= 0) return;
 
-    this.x += this.vx * simDt;
-    this.y += this.vy * simDt;
+    const drag = Math.pow(0.14, simDt);
+    this.vx *= drag;
+    this.vy *= drag;
 
+    let distanceLeft = Math.hypot(this.vx, this.vy) * simDt;
+    const maxSubstep = this.radius * MAX_SUBSTEP_RATIO;
     const minX = this.radius;
     const maxX = WORLD_W - this.radius;
     const minY = this.radius;
     const maxY = WORLD_H - this.radius;
 
-    if (this.x < minX) {
-      this.x = minX;
-      this.vx = Math.max(0, this.vx);
-    } else if (this.x > maxX) {
-      this.x = maxX;
-      this.vx = Math.min(0, this.vx);
+    while (distanceLeft > EPSILON) {
+      const speed = Math.hypot(this.vx, this.vy);
+      if (speed < 12) {
+        this.vx = 0;
+        this.vy = 0;
+        break;
+      }
+
+      const step = Math.min(distanceLeft, maxSubstep);
+      const dirX = this.vx / speed;
+      const dirY = this.vy / speed;
+      this.x += dirX * step;
+      this.y += dirY * step;
+      distanceLeft -= step;
+
+      let normalX = 0;
+      let normalY = 0;
+
+      if (this.x < minX) {
+        this.x = minX;
+        normalX = 1;
+        this.vx = Math.abs(this.vx) * 0.72;
+      } else if (this.x > maxX) {
+        this.x = maxX;
+        normalX = -1;
+        this.vx = -Math.abs(this.vx) * 0.72;
+      }
+
+      if (this.y < minY) {
+        this.y = minY;
+        normalY = 1;
+        this.vy = Math.abs(this.vy) * 0.72;
+      } else if (this.y > maxY) {
+        this.y = maxY;
+        normalY = -1;
+        this.vy = -Math.abs(this.vy) * 0.72;
+      }
+
+      if (normalX !== 0 || normalY !== 0) {
+        this.notifyWallBounce(this.x, this.y, normalX, normalY);
+      }
     }
 
-    if (this.y < minY) {
-      this.y = minY;
-      this.vy = Math.max(0, this.vy);
-    } else if (this.y > maxY) {
-      this.y = maxY;
-      this.vy = Math.min(0, this.vy);
-    }
-
-    if (Math.hypot(this.vx, this.vy) < 10) {
+    if (Math.hypot(this.vx, this.vy) < 12) {
       this.vx = 0;
       this.vy = 0;
     }

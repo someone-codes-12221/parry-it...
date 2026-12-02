@@ -10,6 +10,25 @@
 </head>
 <body>
   <canvas id="game-canvas" aria-label="SLINGBLADE game arena"></canvas>
+
+  <section id="defeat-overlay" class="defeat-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="defeat-title">
+    <div class="defeat-panel">
+      <p class="defeat-kicker">RUN TERMINATED</p>
+      <h1 id="defeat-title">SHATTERED</h1>
+      <div class="defeat-stats">
+        <div>
+          <span>WAVE REACHED</span>
+          <strong id="wave-reached">01</strong>
+        </div>
+        <div>
+          <span>KILLS</span>
+          <strong id="kills-count">0</strong>
+        </div>
+      </div>
+      <button id="retry-button" type="button">RETRY</button>
+    </div>
+  </section>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
