@@ -137,8 +137,9 @@ export class Player {
     trailY /= length;
     const wind = Math.sin(performance.now() * 0.0018) * 0.18;
 
-    const anchorX = this.x - Math.cos(this.facingAngle) * 8;
-    const anchorY = this.y - Math.sin(this.facingAngle) * 8;
+    // The player's scarf starts at shoulder height, above the ground anchor.
+    const anchorX = this.x - Math.cos(this.facingAngle) * 7;
+    const anchorY = this.y - 17 - Math.sin(this.facingAngle) * 7;
     this.clothNodes[0].x = anchorX;
     this.clothNodes[0].y = anchorY;
 
