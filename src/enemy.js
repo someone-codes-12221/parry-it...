@@ -109,22 +109,37 @@ export class EnemyManager {
 
     if (candidate) return candidate;
 
+    // Fallback points must obey the same HUD exclusion as random candidates.
     const fallback = [
-      { x: 35, y: 42 },
-      { x: WORLD_W - 35, y: 42 },
+      { x: 35, y: 180 },
+      { x: WORLD_W - 35, y: 180 },
       { x: 35, y: WORLD_H - 42 },
       { x: WORLD_W - 35, y: WORLD_H - 42 },
       { x: WORLD_W / 2, y: 45 },
-      { x: WORLD_W / 2, y: WORLD_H - 45 }
-    ];
+      { x: WORLD_W / 2, y: WORLD_H - 45 },
+      { x: 225, y: 210 },
+      { x: 225, y: 690 }
+    ].filter((point) => (
+      !(point.x < 150 && point.y < 112) &&
+      !(point.x > WORLD_W - 112 && point.y < 72)
+    ));
 
     let best = fallback[0];
-    let bestDistance = -1;
+    let bestScore = -Infinity;
     for (const point of fallback) {
-      const distance = distanceSquared(point.x, point.y, player.x, player.y);
-      if (distance > bestDistance) {
+      const playerDistance = distanceSquared(point.x, point.y, player.x, player.y);
+      let nearestReserved = Infinity;
+      for (const reservedPoint of reserved) {
+        nearestReserved = Math.min(
+          nearestReserved,
+          distanceSquared(point.x, point.y, reservedPoint.x, reservedPoint.y)
+        );
+      }
+      const spacingScore = reserved.length === 0 ? 1e9 : nearestReserved;
+      const score = Math.min(playerDistance, minDistanceSq * 4) + Math.min(spacingScore, minSpacingSq * 4);
+      if (score > bestScore) {
         best = point;
-        bestDistance = distance;
+        bestScore = score;
       }
     }
     return { x: best.x, y: best.y };
