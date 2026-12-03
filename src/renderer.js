@@ -478,23 +478,19 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     if (engine.damageFlashFrames > 0) {
-      ctx.fillStyle = "rgba(255, 42, 75, 0.20)";
-      ctx.fillRect(0, 0, this.logicalW, this.logicalH);
-    }
-
-    if (engine.impactInvertFrames > 0) {
-      // Keep the combo impact accent local to the player instead of inverting
-      // the entire viewport, which can look like a browser/rendering glitch.
+      // Damage feedback stays local to the player; never flash the whole display.
       const screenX = this.offsetX + player.x * this.scale;
       const screenY = this.offsetY + player.y * this.scale;
       ctx.save();
-      ctx.globalCompositeOperation = "difference";
-      ctx.globalAlpha = 0.72;
-      ctx.fillStyle = "#ffffff";
+      ctx.globalAlpha = 0.42;
+      ctx.strokeStyle = "#ff2a4b";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(screenX, screenY, 30 * this.scale, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(screenX, screenY, 24 * this.scale, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
+
+    // Combo feedback is handled by local particles; no display-wide inversion.
   }
 }
