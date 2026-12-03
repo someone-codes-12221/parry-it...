@@ -5,9 +5,11 @@ const SHIELD_HALF_ARC = (130 * Math.PI / 180) * 0.5;
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
+    // Prefer the browser's normal composited canvas path. The
+    // desynchronized hint can produce intermittent partial-frame flicker
+    // on some mobile browsers during rapid canvas redraws.
     this.ctx = canvas.getContext("2d", {
-      alpha: false,
-      desynchronized: true
+      alpha: false
     });
 
     if (!this.ctx) {
